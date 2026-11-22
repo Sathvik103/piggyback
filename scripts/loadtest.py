@@ -89,44 +89,66 @@ async def _operator(c: httpx.AsyncClient, sid: str, st: Stats, stop: float, rng:
         return time.time() < stop
 
     while time.time() < stop:
+        try:
+            if not await _operator_cycle(c, sid, st, rng, pause):
+                break
+        except httpx.TransportError:  # a dropped or refused connection is a failed request, not a crash
+            st.status["transport error"][599] += 1
+            st.lat["transport error"].append(0.0)
+            await asyncio.sleep(0.5)
+
+
+async def _operator_cycle(c: httpx.AsyncClient, sid: str, st: Stats, rng: random.Random, pause) -> bool:
+    """One pass: queue, parcel, options, decide, revoke. False once time is up."""
+    t = time.time()
+    r = await c.get(f"/scenarios/{sid}/detections", params={"status": "open", "limit": 5000})
+    st.record("GET detections (queue)", t, r)
+    if r.status_code != 200:
+        await asyncio.sleep(0.5)
+        return True
+    items = [d for d in r.json()["items"] if d["kind"] != "AT_RISK"]
+    if not items:
+        await asyncio.sleep(0.2)
+        return True
+    ship = rng.choice(items)["shipment_id"]
+    if not await pause():
+        return False
+    t = time.time()
+    st.record("GET shipment", t, await c.get(f"/scenarios/{sid}/shipments/{ship}"))
+    t = time.time()
+    r = await c.get(f"/scenarios/{sid}/shipments/{ship}/options")
+    st.record("GET options", t, r)
+    opts = [o for o in r.json() if o["mode"] != "NONE"] if r.status_code == 200 else []
+    best = min(opts, key=lambda o: o["penalty_inr"]) if opts else None
+    if not await pause():
+        return False
+    body = ({"shipment_id": ship, "action": "ACCEPT", "option_id": best["option_id"]} if best
+            else {"shipment_id": ship, "action": "DISMISS"})
+    t = time.time()
+    r = await c.post(f"/scenarios/{sid}/decisions", json=body)
+    st.record(f"POST decision ({body['action'].lower()})", t, r)
+    if r.status_code == 201:
+        st.sent[r.json()["decision_id"]] = t
+        st.decisions += 1
+        await pause()  # always revoke, even after time is up, so the scenario stays steady
         t = time.time()
-        r = await c.get(f"/scenarios/{sid}/detections", params={"status": "open", "limit": 5000})
-        st.record("GET detections (queue)", t, r)
-        items = [d for d in r.json()["items"] if d["kind"] != "AT_RISK"]
-        if not items:
-            await asyncio.sleep(0.2)
-            continue
-        ship = rng.choice(items)["shipment_id"]
-        if not await pause():
-            break
-        t = time.time()
-        st.record("GET shipment", t, await c.get(f"/scenarios/{sid}/shipments/{ship}"))
-        t = time.time()
-        r = await c.get(f"/scenarios/{sid}/shipments/{ship}/options")
-        st.record("GET options", t, r)
-        opts = [o for o in r.json() if o["mode"] != "NONE"] if r.status_code == 200 else []
-        best = min(opts, key=lambda o: o["penalty_inr"]) if opts else None
-        if not await pause():
-            break
-        body = ({"shipment_id": ship, "action": "ACCEPT", "option_id": best["option_id"]} if best
-                else {"shipment_id": ship, "action": "DISMISS"})
-        t = time.time()
-        r = await c.post(f"/scenarios/{sid}/decisions", json=body)
-        st.record(f"POST decision ({body['action'].lower()})", t, r)
-        if r.status_code == 201:
-            st.sent[r.json()["decision_id"]] = t
-            st.decisions += 1
-            await pause()  # always revoke, even after time is up, so the scenario stays steady
-            t = time.time()
-            r2 = await c.post(f"/scenarios/{sid}/decisions", json={"shipment_id": ship, "action": "REVOKE"})
-            st.record("POST decision (revoke)", t, r2)
-            if r2.status_code == 201:
-                st.sent[r2.json()["decision_id"]] = t
-        elif r.status_code == 409:
-            st.conflicts += 1
+        r2 = await c.post(f"/scenarios/{sid}/decisions", json={"shipment_id": ship, "action": "REVOKE"})
+        st.record("POST decision (revoke)", t, r2)
+        if r2.status_code == 201:
+            st.sent[r2.json()["decision_id"]] = t
+    elif r.status_code == 409:
+        st.conflicts += 1
+    return True
 
 
 async def _viewer(c: httpx.AsyncClient, sid: str, st: Stats, until: list[float]) -> None:
+    try:
+        await _watch(c, sid, st, until)
+    except httpx.TransportError:  # the server dropped the stream: its missing deliveries count against it
+        pass
+
+
+async def _watch(c: httpx.AsyncClient, sid: str, st: Stats, until: list[float]) -> None:
     async with c.stream("GET", f"/scenarios/{sid}/events", timeout=httpx.Timeout(None, connect=30)) as r:
         st.viewers_connected += 1
         name = None

@@ -6,11 +6,11 @@ Plan time is what an operator waits for after pressing re-plan: detection, optio
 
 | Shipments | Stranded parcels | Options | Contested legs | Detect (s) | Options (s) | CP-SAT (s) | Plan time (s) | Proven optimal | Max gap to optimum | Greedy's extra cost |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 3,000 | 230 | 1,270 | 287 | 0.07 | 0.76 | 0.64 | 1.46 | 3/3 | 0.00% | +17.3% |
-| 6,000 | 580 | 3,257 | 369 | 0.17 | 2.47 | 30.38 | 33.03 | 0/3 | 0.66% | +57.5% |
-| 10,000 | 849 | 4,821 | 411 | 0.28 | 3.44 | 30.51 | 34.23 | 0/3 | 1.49% | +55.8% |
-| 20,000 | 1678 | 9,365 | 472 | 0.53 | 5.68 | 31.07 | 37.29 | 0/3 | 0.93% | +52.1% |
-| 40,000 | 3388 | 19,299 | 506 | 1.05 | 10.88 | 32.25 | 44.18 | 0/3 | 17.10% | +39.8% |
+| 3,000 | 230 | 1,270 | 268 | 0.03 | 0.37 | 0.57 | 0.97 | 3/3 | 0.00% | +17.2% |
+| 6,000 | 580 | 3,257 | 354 | 0.06 | 0.99 | 30.13 | 31.17 | 0/3 | 0.40% | +57.6% |
+| 10,000 | 849 | 4,821 | 395 | 0.10 | 1.42 | 30.20 | 31.71 | 0/3 | 0.93% | +56.5% |
+| 20,000 | 1678 | 9,365 | 459 | 0.20 | 2.66 | 30.33 | 33.19 | 0/3 | 0.69% | +52.4% |
+| 40,000 | 3388 | 19,299 | 494 | 0.41 | 5.45 | 32.12 | 37.97 | 0/3 | 0.75% | +48.0% |
 
 Greedy's extra cost is how much higher greedy's objective (money + priority-weighted lateness) is than CP-SAT's on the same options, so it shows what the optimizer is worth as contention grows.
 

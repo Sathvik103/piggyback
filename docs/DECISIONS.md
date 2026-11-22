@@ -134,7 +134,7 @@ On those reported seeds the buffer more than halves failed recoveries (4.4% → 
 
 `BROKEN_LATENESS_H = 12` is the one knob, picked on validation seeds 101–110 × 0.6/0.9 over whole shifts: −9.3% penalty vs next-service there, better in 17/20, and flat from 6 to 24 h, so it's not a sharp optimum. The reported seeds were never used.
 
-It became the default only after it won on the reported seeds too, in both benchmarks: −5.0% (±1.4) vs the fixed buffer on the snapshot grid (135/180) and −15.2% (±5.7) over whole shifts (17/20). The trade-off is disclosed: failed recoveries rise from 2.0% to 2.8%, because some of the connections it takes do break; it makes that up with +1.8 pp on time and fewer parcels left unrecovered. The fixed buffer is kept as the ablation `piggyback_fixed_buffer`. Stranding calibration on its own is worth only −0.2% (±0.1) on the snapshot grid: with detection precision at 92% there are few doubtful flags.
+It became the default only after it won on the reported seeds too, in both benchmarks: −4.7% (±1.3) vs the fixed buffer on the snapshot grid (133/180) and −15.1% (±5.7) over whole shifts (17/20). The trade-off is disclosed: failed recoveries rise from 1.9% to 2.8%, because some of the connections it takes do break; it makes that up with +1.8 pp on time and fewer parcels left unrecovered. The fixed buffer is kept as the ablation `piggyback_fixed_buffer`. Stranding calibration on its own makes no measurable difference on the snapshot grid (−0.0% ± 0.2): with detection precision at 92% there are few doubtful flags.
 
 **Results.** See "Benchmark design" below, `results/REPORT.md` and `results/ROBUSTNESS.md`. About 2% of Piggyback's plans still fail in replay, mostly from the occasional wrong hub from detection and from trucks whose delay grows after it was observed.
 
@@ -167,6 +167,10 @@ Decisions move real freight, so the log has to say who made each one, and not ev
 - **The load generator must not be the bottleneck.** The first version ran every client in one Python process. It saturated a core and under-reported the API by about 3×, and its late-connecting viewers made deliveries look lost. The final version runs operators and viewers in separate processes, starts them together on a barrier once everyone is connected, reports how busy each was, and counts only decisions inside the measurement window.
 - **Fewer threads, prompter streams.** The default 40-thread pool let CPU-bound handlers starve the event loop that pushes live updates (GIL contention): one process under stress delivered them with a 4.9 s median. Four threads gave the same throughput and a 0.6 s median. Throughput comes from worker processes instead, and the Docker image runs four.
 - **Hot paths cached, capacity never.** Per-scenario lookups that never change (scan index, shipments, legs, serialized detections) are built once. Free capacity is read from Postgres on every request, because other operators' decisions change it. A shipment's decision and its choices across all plans are each one query.
+- **Capacity is measured against service levels, not guessed.** `scripts/capacity.py` ramps realistic operators (about 3 s between actions, each with a browser on the live stream) against the production image with its CPUs capped like a cloud instance, then bisects to the most operators that still meet p95 ≤ 1 s, < 0.5% errors and ≥ 99% of live updates within 3 s (`results/CAPACITY.md`).
+- **A bottleneck that grew with history.** The first capacity runs topped out near 80 requests/s whatever the CPU, and 4 vCPU served fewer operators than 2. Profiling showed requests waiting on Postgres: "the decision in force" was a view running `DISTINCT ON` over the entire append-only log, and the test scenario had accumulated 37,272 decisions from earlier load tests. A long-running deployment would have slowed down forever. Migration 006 keeps `decision_heads` (the latest decision id per shipment) up to date with a trigger on insert, and the view reads through it, so reads cost what is in force now (about 280 rows there) rather than all history. The query fell from tens of milliseconds to under 1 ms. The log stays append-only, concurrent inserts for one shipment serialize on the head's primary key, and a test checks the heads always match `DISTINCT ON` over the log.
+- **JSON encoding was the next CPU cost.** FastAPI passes every returned dict through `jsonable_encoder` before serializing it again: 34 ms of CPU per queue response (about 230 detections, 120 KB) against 5 ms for `json.dumps`. A route class (`api/fastjson.py`) sends plain results straight to `json.dumps` with the same handling of dates, dataclasses and NaN, and leaves endpoints that return a `Response` alone. Its own tests check the JSON, status codes and parameter validation match.
+- **Measure from inside the network.** From the Windows host, every request also went through Docker Desktop's port-forwarding proxy, which capped throughput near 80–90 requests/s on its own. Run from a container on the same Docker network, capacity scales with the instance: 93 operators on 1 vCPU, 137 on 2, 212 on 4.
 
 ## The map
 
@@ -194,15 +198,15 @@ A benchmark case is `(seed, capacity_tightness, anomaly_rate, n_incidents, n_dis
   - **vs next service FCFS:** −31.1% realized penalty, +6.4 pp on time, and failed recoveries 2.8% vs 10.6%. Better in 177/180 scenarios.
   - **vs the truck rule:** −48.4% penalty, though 2.5 pp fewer parcels on time, because it spends about 8.6× less.
   - **Delay awareness carries most of the gain** (−25.5%).
-  - **Risk pricing vs the fixed buffer:** −5.0%, +1.8 pp on time, failures 2.0% → 2.8%.
+  - **Risk pricing vs the fixed buffer:** −4.7%, +1.8 pp on time, failures 1.9% → 2.8%.
   - **CP-SAT over greedy:** −3.9% overall, −8.5% when capacity is tight.
-  - **Stranding calibration:** −0.2%.
+  - **Stranding calibration:** no measurable effect (−0.0% ± 0.2).
   - **Proactive rebooking:** no better than waiting on the grid (+0.6% ± 1.2, not significant), but significantly better (about 5%) in two stress conditions, so the default is a close call.
 - **Robustness** (`python -m benchmark.run --stress`, `results/ROBUSTNESS.md`): the same contest under conditions Piggyback wasn't designed around. Each changes one thing from the default world: delays that start mid-trip (so early scans look on time), 3% of trips silently cancelled, spare capacity scarce on busy corridors and evenings, 3× noisier scans, and twice as many late trips. 10 seeds × tightness 0.6/0.9 per condition.
-  - **Result:** Piggyback beats next service FCFS on realized penalty in every condition (−20.8% to −39.1%, all significant), with a significant on-time gain in each. Failed recoveries are 1.9–3.6× lower, and it wins 19–20 of 20 scenarios per condition. The gap is widest with twice as many late trips.
-  - **Mid-trip delays are no longer the weak spot.** Under the fixed buffer they were (−17.0%, on-time gain not significant). Risk pricing is worth −9.5% there: the learned delay spread already allows for trucks that look on time and then slip.
-  - **Silent cancellations** push Piggyback's failure rate to 8.3%, about half the baseline's 15.5%.
-  - **The optimizer's contribution** is significant in every condition (−2.3% to −9.1%), largest when capacity is scarce at peaks.
+  - **Result:** Piggyback beats next service FCFS on realized penalty in every condition (−20.1% to −39.3%, all significant), with a significant on-time gain in each. Failed recoveries are 1.9–3.6× lower, and it wins 19–20 of 20 scenarios per condition. The gap is widest with twice as many late trips.
+  - **Mid-trip delays are no longer the weak spot.** Under the fixed buffer they were (−17.0%, on-time gain not significant). Risk pricing is worth −9.1% there: the learned delay spread already allows for trucks that look on time and then slip.
+  - **Silent cancellations** push Piggyback's failure rate to 8.6%, about half the baseline's 15.5%.
+  - **The optimizer's contribution** is significant in every condition (−2.1% to −9.0%), largest when capacity is scarce at peaks.
 
 ## Whole shifts (the digital twin)
 
@@ -212,7 +216,7 @@ The snapshot benchmark plans once. A real control tower re-plans all shift while
 - **Truth decides each booking's fate.** It is walked against the true timetable (real delays, real parcel location). A booking that breaks is noticed 2 h later, and the parcel reopens as a missed connection at the hub where it got stuck, for at most 3 bookings per parcel.
 - **Aftercare.** Bookings that break after the shift ends are still replanned by the same policy (as the next shift would), so no policy is scored as losing a parcel just because the clock stopped. Without this, the first version charged 48 h for those parcels, which punished whichever policy booked later trucks.
 - **Scoring.** Money on every booking, broken or not, plus ₹250 × priority weight × hours late, and 48 h for parcels never recovered. Only parcels that stranded at least 2 h before the shift ended count.
-- **Result** (10 seeds × 0.6/0.9, `results/SHIFT.md`): −10.8% (±9.0) vs next service, better in 13 of 20; −63.9% vs the truck rule; −15.2% vs the fixed buffer.
+- **Result** (10 seeds × 0.6/0.9, `results/SHIFT.md`): −10.7% (±9.0) vs next service, better in 13 of 20; −63.9% vs the truck rule; −15.1% vs the fixed buffer.
 - **Finding, disclosed.** Hourly re-planning makes first-departure rebooking a much tougher baseline than the snapshot suggests. Its bookings break twice as often as Piggyback's (52 vs 23 per shift), but each break is retried cheaply on the next truck. The snapshot's −31% does not carry over whole; −11% does, with a wide interval.
 - **A bug the full run found.** The aftercare loop rounded its clock to 0.01 h. A break due at, say, 30.004 h rounded down to 30.00, was never due, and the loop spun forever on one case (seed 5, tightness 0.9) for two hours. The clock is no longer rounded, and that case is a regression test.
 
@@ -221,10 +225,13 @@ The console's **Replay** page (`GET /lab/shift`) plays one of these shifts for P
 ## Scaling and the solver
 
 `python -m benchmark.scaling` grows the network from 3,000 to 40,000 shipments (3 seeds each, capacity tightness 0.9, CP-SAT limit 30 s, 8 workers, one machine) and times what an operator waits for after re-planning.
-- **At 3,000 shipments** (about 230 stranded parcels), CP-SAT proves optimality in under 2 s.
-- **From 6,000 up** it uses the full limit. Up to 20,000 its lower bound still proves every plan is within 1.5% of the optimum (worst seed), while greedy is 17–58% worse.
-- **At 40,000, risk pricing costs plan quality.** Pricing routes with and without the buffer gives CP-SAT about 15% more options (19,300 vs 16,700). Two seeds stay within 1.4% of optimal; seed 3 ends 17.1% off at 30 s. Re-run with a 90 s limit, the same seed reaches 0.6%, so it is the time limit, not the model. Before risk pricing the worst gap at this size was 1.2%. Pruning dominated options before the solve is the obvious next step; it hasn't been done.
-- **Detection and option generation** grow roughly linearly, to under 12 s at 40,000 (option generation doubled, since it builds two route sets).
+- **At 3,000 shipments** (about 230 stranded parcels), CP-SAT proves optimality in under 1 s.
+- **From 6,000 up** it uses the full 30 s limit, and its lower bound proves every plan is within 0.93% of the optimum (worst seed, any size up to 40,000), while greedy is 17–58% worse.
+- **Detection and option generation** grow roughly linearly, to under 6 s at 40,000.
+
+**Risk pricing broke the 40,000-shipment case, and two changes fixed it.** Pricing routes with and without the buffer gave CP-SAT about 15% more options (19,300 vs 16,700), and with them seed 3 ended 17.1% from optimal at 30 s (0.6% at 90 s, so it was the time limit, not the model).
+- **Exact pruning** (`prune_dominated`). An option is dropped if another option for the same parcel costs no more and rides a subset of its capacity legs: any plan using it stays feasible, and no worse, with the other. Every parcel keeps its cheapest option, so "leave it" removes everything priced above it. This cuts about a quarter of the options (22,253 to 16,564 on that seed) and never changes the optimum (tested). On its own it didn't help: still 19% off.
+- **Pricing in ₹10 steps** (`OBJ_UNIT_INR`). The objective coefficients were whole rupees in the millions. Rounding each option to ₹10 (at most ₹5 off per parcel, about 0.06% of the objective there) let CP-SAT reach 0.9% in the same 30 s. More search workers (16) did nothing. Across the full scaling run, the worst gap at any size is now 0.93%, and plan time at 3,000 shipments fell from 1.5 s to 1.0 s. The snapshot benchmark's outcomes are unchanged to the first decimal.
 
 **Warm start tried and dropped.** Hinting the greedy plan to CP-SAT seemed obvious: it guarantees the search starts from greedy's quality. Measured on the same instances, it was neutral up to 20,000 shipments and anchored the search badly at 40,000, where the plan was 11.5% worse than a cold start and the provable gap grew to 14.5%. The shipped solver starts cold and keeps a greedy safety net instead: if a time-limited run ends worse than greedy, it returns greedy's plan (status `FEASIBLE_GREEDY`). On these instances the net never triggered.
 

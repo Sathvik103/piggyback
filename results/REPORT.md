@@ -7,21 +7,21 @@ All policies get the same detections, so differences come from recovery alone. �
 ## Headline
 
 - vs **Next service, FCFS (TMS auto-rebook)**: +6.4 pp stranded parcels on time (95% CI +5.7 to +7.1); lower realized penalty by 31.1% (95% CI -33.4% to -28.9%), better in 177/180 scenarios.
-- vs **Next service + truck for late EXPRESS**: -2.5 pp stranded parcels on time (95% CI -3.3 to -1.8); lower realized penalty by 48.4% (95% CI -50.0% to -46.7%), better in 180/180 scenarios.
+- vs **Next service + truck for late EXPRESS**: -2.6 pp stranded parcels on time (95% CI -3.3 to -1.8); lower realized penalty by 48.4% (95% CI -50.0% to -46.7%), better in 180/180 scenarios.
 
 ## All policies
 
 | Policy | On time % | Failed % | Unrecovered % | Weighted late h / parcel | Cost (₹ lakh) | Realized penalty (₹ lakh) | Plan time (s) |
 |---|---|---|---|---|---|---|---|
 | Do nothing | 0.0 ± 0.0 | 0.0 ± 0.0 | 100.0 ± 0.0 | 93.6 ± 0.3 | 0.00 ± 0.00 | 59.82 ± 2.85 | 0.00 ± 0.00 |
-| Next service, FCFS (TMS auto-rebook) | 63.4 ± 1.1 | 10.6 ± 0.9 | 3.6 ± 0.5 | 20.1 ± 1.0 | 0.55 ± 0.03 | 13.63 ± 0.95 | 0.74 ± 0.05 |
-| Next service + truck for late EXPRESS | 72.4 ± 1.0 | 9.6 ± 0.8 | 3.4 ± 0.5 | 14.6 ± 0.8 | 8.23 ± 0.54 | 17.69 ± 1.09 | 0.73 ± 0.05 |
-| **Piggyback (risk-aware, CP-SAT)** | 69.8 ± 0.9 | 2.8 ± 0.3 | 3.8 ± 0.5 | 12.6 ± 0.6 | 0.96 ± 0.10 | 9.13 ± 0.64 | 4.45 ± 0.63 |
-| − optimizer (greedy) | 69.0 ± 0.9 | 2.8 ± 0.3 | 4.2 ± 0.6 | 13.2 ± 0.7 | 1.03 ± 0.12 | 9.58 ± 0.69 | 2.47 ± 0.17 |
-| − risk pricing (fixed 1.5 h buffer) | 68.0 ± 0.9 | 2.0 ± 0.3 | 4.6 ± 0.6 | 13.2 ± 0.7 | 1.08 ± 0.11 | 9.65 ± 0.68 | 3.21 ± 0.59 |
-| − stranding calibration | 70.0 ± 0.9 | 2.8 ± 0.3 | 3.7 ± 0.5 | 12.5 ± 0.6 | 1.03 ± 0.11 | 9.14 ± 0.64 | 6.87 ± 0.72 |
-| − delay awareness (published timetable) | 66.1 ± 1.0 | 9.3 ± 0.8 | 3.7 ± 0.5 | 17.8 ± 0.9 | 0.94 ± 0.10 | 12.55 ± 0.87 | 3.19 ± 0.58 |
-| + proactive (rebooks AT_RISK early) | 70.1 ± 0.9 | 2.9 ± 0.3 | 3.8 ± 0.5 | 12.6 ± 0.6 | 0.93 ± 0.10 | 9.10 ± 0.64 | 5.23 ± 0.65 |
+| Next service, FCFS (TMS auto-rebook) | 63.4 ± 1.1 | 10.6 ± 0.9 | 3.6 ± 0.5 | 20.1 ± 1.0 | 0.55 ± 0.03 | 13.63 ± 0.95 | 0.43 ± 0.06 |
+| Next service + truck for late EXPRESS | 72.4 ± 1.0 | 9.6 ± 0.8 | 3.4 ± 0.5 | 14.6 ± 0.8 | 8.23 ± 0.54 | 17.69 ± 1.09 | 0.41 ± 0.05 |
+| **Piggyback (risk-aware, CP-SAT)** | 69.8 ± 0.9 | 2.8 ± 0.3 | 3.8 ± 0.5 | 12.6 ± 0.6 | 0.96 ± 0.10 | 9.13 ± 0.64 | 3.05 ± 0.61 |
+| − optimizer (greedy) | 69.0 ± 0.9 | 2.8 ± 0.3 | 4.2 ± 0.6 | 13.2 ± 0.7 | 1.03 ± 0.12 | 9.58 ± 0.69 | 1.44 ± 0.19 |
+| − risk pricing (fixed 1.5 h buffer) | 68.1 ± 0.9 | 1.9 ± 0.3 | 4.6 ± 0.6 | 13.2 ± 0.7 | 1.09 ± 0.11 | 9.63 ± 0.68 | 2.50 ± 0.59 |
+| − stranding calibration | 69.9 ± 0.9 | 2.8 ± 0.3 | 3.8 ± 0.5 | 12.5 ± 0.6 | 1.03 ± 0.10 | 9.13 ± 0.64 | 4.62 ± 0.80 |
+| − delay awareness (published timetable) | 66.0 ± 1.0 | 9.3 ± 0.8 | 3.7 ± 0.5 | 17.8 ± 0.9 | 0.94 ± 0.10 | 12.56 ± 0.88 | 2.40 ± 0.59 |
+| + proactive (rebooks AT_RISK early) | 70.1 ± 0.9 | 2.9 ± 0.3 | 3.8 ± 0.5 | 12.6 ± 0.6 | 0.93 ± 0.10 | 9.09 ± 0.63 | 3.76 ± 0.72 |
 
 ## Piggyback vs baselines (paired, same scenarios)
 
@@ -29,7 +29,7 @@ All policies get the same detections, so differences come from recovery alone. �
 |---|---|---|---|---|---|
 | Do nothing | 180 | **69.8 ± 0.9** | **-85.0 ± 0.7** | 0.96 ± 0.10 | 180/180 |
 | Next service, FCFS (TMS auto-rebook) | 180 | **6.4 ± 0.7** | **-31.1 ± 2.2** | 0.41 ± 0.09 | 177/180 |
-| Next service + truck for late EXPRESS | 180 | **-2.5 ± 0.8** | **-48.4 ± 1.6** | -7.27 ± 0.50 | 180/180 |
+| Next service + truck for late EXPRESS | 180 | **-2.6 ± 0.8** | **-48.4 ± 1.6** | -7.27 ± 0.50 | 180/180 |
 
 ## Where the gain comes from (ablations)
 
@@ -37,11 +37,11 @@ Each ablation changes one ingredient of Piggyback (− removes it, + adds it). A
 
 | Piggyback vs | Scenarios | Δ on time (pp) | Δ realized penalty (%) | Δ cost (₹ lakh) | Lower penalty in |
 |---|---|---|---|---|---|
-| − optimizer (greedy) | 180 | **0.9 ± 0.2** | **-3.9 ± 1.1** | -0.06 ± 0.04 | 101/180 |
-| − risk pricing (fixed 1.5 h buffer) | 180 | **1.8 ± 0.3** | **-5.0 ± 1.4** | -0.12 ± 0.03 | 135/180 |
-| − stranding calibration | 180 | **-0.1 ± 0.1** | **-0.2 ± 0.1** | -0.07 ± 0.02 | 110/180 |
-| − delay awareness (published timetable) | 180 | **3.8 ± 0.5** | **-25.5 ± 2.3** | 0.02 ± 0.03 | 176/180 |
-| + proactive (rebooks AT_RISK early) | 180 | **-0.3 ± 0.2** | 0.6 ± 1.2 | 0.03 ± 0.02 | 79/180 |
+| − optimizer (greedy) | 180 | **0.8 ± 0.2** | **-3.9 ± 1.0** | -0.06 ± 0.04 | 101/180 |
+| − risk pricing (fixed 1.5 h buffer) | 180 | **1.8 ± 0.3** | **-4.7 ± 1.3** | -0.12 ± 0.03 | 133/180 |
+| − stranding calibration | 180 | **-0.1 ± 0.1** | -0.0 ± 0.2 | -0.06 ± 0.02 | 109/180 |
+| − delay awareness (published timetable) | 180 | **3.8 ± 0.5** | **-25.5 ± 2.2** | 0.02 ± 0.03 | 176/180 |
+| + proactive (rebooks AT_RISK early) | 180 | **-0.3 ± 0.2** | 0.6 ± 1.2 | 0.03 ± 0.02 | 78/180 |
 
 ## Sensitivity to the value of a late hour
 
@@ -49,12 +49,12 @@ Realized penalty depends on how much an hour late is worth. The same outcomes, r
 
 | Piggyback vs | ₹50/h | ₹100/h | ₹250/h | ₹500/h | ₹1000/h |
 |---|---|---|---|---|---|
-| Next service, FCFS (TMS auto-rebook) | **-16.6 ± 2.5%** | **-25.1 ± 2.2%** | **-31.1 ± 2.2%** | **-33.3 ± 2.3%** | **-34.5 ± 2.3%** |
+| Next service, FCFS (TMS auto-rebook) | **-16.6 ± 2.5%** | **-25.1 ± 2.2%** | **-31.1 ± 2.2%** | **-33.3 ± 2.3%** | **-34.4 ± 2.3%** |
 | Next service + truck for late EXPRESS | **-73.6 ± 1.2%** | **-64.5 ± 1.3%** | **-48.4 ± 1.6%** | **-35.7 ± 2.1%** | **-25.1 ± 2.7%** |
-| − optimizer (greedy) | **-3.8 ± 1.2%** | **-3.9 ± 1.1%** | **-3.9 ± 1.1%** | **-4.0 ± 1.1%** | **-4.0 ± 1.1%** |
-| − risk pricing (fixed 1.5 h buffer) | **-6.5 ± 1.3%** | **-5.8 ± 1.3%** | **-5.0 ± 1.4%** | **-4.6 ± 1.4%** | **-4.4 ± 1.5%** |
-| − stranding calibration | **-2.0 ± 0.6%** | **-1.1 ± 0.3%** | **-0.2 ± 0.1%** | **0.2 ± 0.2%** | **0.5 ± 0.3%** |
-| − delay awareness (published timetable) | **-19.2 ± 2.0%** | **-22.7 ± 2.1%** | **-25.5 ± 2.3%** | **-26.6 ± 2.3%** | **-27.2 ± 2.4%** |
+| − optimizer (greedy) | **-3.9 ± 1.2%** | **-3.9 ± 1.1%** | **-3.9 ± 1.0%** | **-3.9 ± 1.0%** | **-3.9 ± 1.1%** |
+| − risk pricing (fixed 1.5 h buffer) | **-6.4 ± 1.3%** | **-5.6 ± 1.2%** | **-4.7 ± 1.3%** | **-4.3 ± 1.4%** | **-4.0 ± 1.4%** |
+| − stranding calibration | **-1.9 ± 0.6%** | **-1.0 ± 0.3%** | -0.0 ± 0.2% | **0.4 ± 0.3%** | **0.6 ± 0.3%** |
+| − delay awareness (published timetable) | **-19.2 ± 2.0%** | **-22.7 ± 2.1%** | **-25.5 ± 2.2%** | **-26.6 ± 2.3%** | **-27.2 ± 2.3%** |
 | + proactive (rebooks AT_RISK early) | **1.6 ± 1.1%** | 1.0 ± 1.1% | 0.6 ± 1.2% | 0.4 ± 1.2% | 0.3 ± 1.3% |
 
 ## By capacity tightness
@@ -64,23 +64,23 @@ Realized penalty depends on how much an hour late is worth. The same outcomes, r
 | Policy | On time % | Failed % | Unrecovered % | Weighted late h / parcel | Cost (₹ lakh) | Realized penalty (₹ lakh) | Plan time (s) |
 |---|---|---|---|---|---|---|---|
 | Do nothing | 0.0 ± 0.0 | 0.0 ± 0.0 | 100.0 ± 0.0 | 93.7 ± 0.5 | 0.00 ± 0.00 | 58.92 ± 5.30 | 0.00 ± 0.00 |
-| Next service, FCFS (TMS auto-rebook) | 65.2 ± 1.8 | 11.2 ± 1.5 | 2.9 ± 0.8 | 19.1 ± 1.5 | 0.55 ± 0.05 | 12.79 ± 1.62 | 0.56 ± 0.07 |
-| Next service + truck for late EXPRESS | 73.2 ± 1.8 | 10.1 ± 1.3 | 2.8 ± 0.8 | 14.1 ± 1.3 | 7.60 ± 0.84 | 16.63 ± 1.88 | 0.56 ± 0.07 |
-| **Piggyback (risk-aware, CP-SAT)** | 71.4 ± 1.5 | 2.8 ± 0.4 | 3.0 ± 0.8 | 11.8 ± 1.0 | 0.84 ± 0.09 | 8.48 ± 1.14 | 2.23 ± 0.28 |
-| − optimizer (greedy) | 71.3 ± 1.5 | 2.8 ± 0.4 | 3.0 ± 0.8 | 11.8 ± 1.0 | 0.84 ± 0.09 | 8.52 ± 1.14 | 1.97 ± 0.24 |
-| − risk pricing (fixed 1.5 h buffer) | 69.3 ± 1.5 | 2.0 ± 0.5 | 3.8 ± 0.9 | 12.4 ± 1.1 | 0.96 ± 0.11 | 9.00 ± 1.22 | 1.11 ± 0.13 |
-| − stranding calibration | 71.5 ± 1.4 | 2.8 ± 0.4 | 3.0 ± 0.8 | 11.7 ± 1.0 | 0.89 ± 0.09 | 8.49 ± 1.14 | 4.33 ± 0.43 |
-| − delay awareness (published timetable) | 67.4 ± 1.7 | 9.4 ± 1.2 | 2.9 ± 0.8 | 17.0 ± 1.4 | 0.78 ± 0.08 | 11.81 ± 1.52 | 1.13 ± 0.11 |
-| + proactive (rebooks AT_RISK early) | 71.2 ± 1.5 | 3.1 ± 0.4 | 3.0 ± 0.8 | 12.1 ± 1.0 | 0.81 ± 0.09 | 8.65 ± 1.14 | 2.75 ± 0.25 |
+| Next service, FCFS (TMS auto-rebook) | 65.2 ± 1.8 | 11.2 ± 1.5 | 2.9 ± 0.8 | 19.1 ± 1.5 | 0.55 ± 0.05 | 12.79 ± 1.62 | 0.31 ± 0.05 |
+| Next service + truck for late EXPRESS | 73.2 ± 1.8 | 10.1 ± 1.3 | 2.8 ± 0.8 | 14.1 ± 1.3 | 7.60 ± 0.84 | 16.63 ± 1.88 | 0.30 ± 0.05 |
+| **Piggyback (risk-aware, CP-SAT)** | 71.4 ± 1.5 | 2.8 ± 0.4 | 3.0 ± 0.8 | 11.8 ± 1.0 | 0.84 ± 0.09 | 8.47 ± 1.14 | 1.10 ± 0.14 |
+| − optimizer (greedy) | 71.3 ± 1.5 | 2.8 ± 0.4 | 3.0 ± 0.8 | 11.8 ± 1.0 | 0.84 ± 0.09 | 8.52 ± 1.14 | 0.96 ± 0.13 |
+| − risk pricing (fixed 1.5 h buffer) | 69.5 ± 1.5 | 1.9 ± 0.5 | 3.8 ± 0.9 | 12.3 ± 1.1 | 0.96 ± 0.11 | 8.93 ± 1.21 | 0.53 ± 0.08 |
+| − stranding calibration | 71.5 ± 1.4 | 2.8 ± 0.4 | 3.0 ± 0.8 | 11.7 ± 1.0 | 0.89 ± 0.09 | 8.48 ± 1.13 | 1.98 ± 0.28 |
+| − delay awareness (published timetable) | 67.4 ± 1.7 | 9.4 ± 1.2 | 2.9 ± 0.8 | 17.0 ± 1.4 | 0.78 ± 0.08 | 11.80 ± 1.52 | 0.45 ± 0.07 |
+| + proactive (rebooks AT_RISK early) | 71.2 ± 1.5 | 3.1 ± 0.4 | 3.0 ± 0.8 | 12.1 ± 1.0 | 0.81 ± 0.09 | 8.64 ± 1.13 | 1.16 ± 0.18 |
 
 | Piggyback vs | Scenarios | Δ on time (pp) | Δ realized penalty (%) | Δ cost (₹ lakh) | Lower penalty in |
 |---|---|---|---|---|---|
-| Next service, FCFS (TMS auto-rebook) | 60 | **6.2 ± 1.1** | **-32.1 ± 4.0** | 0.29 ± 0.06 | 59/60 |
-| Next service + truck for late EXPRESS | 60 | **-1.8 ± 1.4** | **-49.4 ± 2.8** | -6.77 ± 0.79 | 60/60 |
-| − optimizer (greedy) | 60 | **0.1 ± 0.1** | -0.4 ± 0.8 | -0.00 ± 0.01 | 12/60 |
-| − risk pricing (fixed 1.5 h buffer) | 60 | **2.1 ± 0.5** | **-5.1 ± 2.8** | -0.12 ± 0.06 | 42/60 |
-| − stranding calibration | 60 | **-0.1 ± 0.1** | **-0.2 ± 0.2** | -0.05 ± 0.03 | 35/60 |
-| − delay awareness (published timetable) | 60 | **4.0 ± 0.9** | **-26.3 ± 4.1** | 0.06 ± 0.04 | 58/60 |
+| Next service, FCFS (TMS auto-rebook) | 60 | **6.2 ± 1.1** | **-32.2 ± 4.0** | 0.29 ± 0.06 | 59/60 |
+| Next service + truck for late EXPRESS | 60 | **-1.8 ± 1.4** | **-49.4 ± 2.7** | -6.77 ± 0.79 | 60/60 |
+| − optimizer (greedy) | 60 | **0.1 ± 0.1** | -0.5 ± 0.8 | -0.00 ± 0.01 | 12/60 |
+| − risk pricing (fixed 1.5 h buffer) | 60 | **1.9 ± 0.5** | **-4.7 ± 2.5** | -0.12 ± 0.06 | 43/60 |
+| − stranding calibration | 60 | **-0.1 ± 0.1** | **-0.2 ± 0.2** | -0.05 ± 0.03 | 34/60 |
+| − delay awareness (published timetable) | 60 | **4.0 ± 0.8** | **-26.4 ± 4.0** | 0.06 ± 0.04 | 58/60 |
 | + proactive (rebooks AT_RISK early) | 60 | 0.2 ± 0.3 | -1.8 ± 1.9 | 0.03 ± 0.02 | 36/60 |
 
 ### Tightness 0.6
@@ -88,14 +88,14 @@ Realized penalty depends on how much an hour late is worth. The same outcomes, r
 | Policy | On time % | Failed % | Unrecovered % | Weighted late h / parcel | Cost (₹ lakh) | Realized penalty (₹ lakh) | Plan time (s) |
 |---|---|---|---|---|---|---|---|
 | Do nothing | 0.0 ± 0.0 | 0.0 ± 0.0 | 100.0 ± 0.0 | 93.6 ± 0.5 | 0.00 ± 0.00 | 59.13 ± 4.54 | 0.00 ± 0.00 |
-| Next service, FCFS (TMS auto-rebook) | 63.0 ± 1.8 | 11.8 ± 1.8 | 4.0 ± 1.0 | 21.0 ± 1.8 | 0.55 ± 0.04 | 13.95 ± 1.64 | 0.73 ± 0.08 |
-| Next service + truck for late EXPRESS | 72.3 ± 1.8 | 10.8 ± 1.6 | 3.8 ± 1.0 | 15.5 ± 1.7 | 8.28 ± 0.88 | 18.24 ± 1.87 | 0.71 ± 0.07 |
-| **Piggyback (risk-aware, CP-SAT)** | 69.1 ± 1.5 | 3.4 ± 0.8 | 4.3 ± 1.0 | 13.6 ± 1.3 | 0.86 ± 0.09 | 9.48 ± 1.07 | 3.22 ± 0.61 |
-| − optimizer (greedy) | 68.4 ± 1.6 | 3.5 ± 0.8 | 4.6 ± 1.1 | 14.0 ± 1.3 | 0.89 ± 0.11 | 9.76 ± 1.09 | 2.38 ± 0.24 |
-| − risk pricing (fixed 1.5 h buffer) | 67.2 ± 1.6 | 2.6 ± 0.8 | 5.2 ± 1.1 | 14.4 ± 1.3 | 0.96 ± 0.12 | 10.01 ± 1.09 | 2.10 ± 0.65 |
-| − stranding calibration | 69.2 ± 1.5 | 3.4 ± 0.8 | 4.2 ± 1.0 | 13.5 ± 1.3 | 0.92 ± 0.10 | 9.48 ± 1.07 | 5.72 ± 0.80 |
-| − delay awareness (published timetable) | 64.8 ± 1.8 | 10.7 ± 1.7 | 4.1 ± 1.0 | 19.6 ± 1.8 | 0.82 ± 0.09 | 13.32 ± 1.56 | 1.73 ± 0.47 |
-| + proactive (rebooks AT_RISK early) | 69.4 ± 1.6 | 3.2 ± 0.7 | 4.2 ± 1.0 | 13.4 ± 1.3 | 0.86 ± 0.10 | 9.32 ± 1.04 | 3.70 ± 0.65 |
+| Next service, FCFS (TMS auto-rebook) | 63.0 ± 1.8 | 11.8 ± 1.8 | 4.0 ± 1.0 | 21.0 ± 1.8 | 0.55 ± 0.04 | 13.95 ± 1.64 | 0.22 ± 0.07 |
+| Next service + truck for late EXPRESS | 72.3 ± 1.8 | 10.8 ± 1.6 | 3.8 ± 1.0 | 15.5 ± 1.7 | 8.28 ± 0.88 | 18.24 ± 1.87 | 0.18 ± 0.04 |
+| **Piggyback (risk-aware, CP-SAT)** | 69.1 ± 1.5 | 3.4 ± 0.8 | 4.3 ± 1.0 | 13.6 ± 1.3 | 0.86 ± 0.09 | 9.48 ± 1.07 | 1.17 ± 0.57 |
+| − optimizer (greedy) | 68.4 ± 1.6 | 3.5 ± 0.8 | 4.6 ± 1.1 | 14.0 ± 1.3 | 0.89 ± 0.11 | 9.76 ± 1.09 | 0.73 ± 0.20 |
+| − risk pricing (fixed 1.5 h buffer) | 67.2 ± 1.6 | 2.6 ± 0.8 | 5.2 ± 1.1 | 14.4 ± 1.3 | 0.96 ± 0.12 | 10.02 ± 1.09 | 1.03 ± 0.64 |
+| − stranding calibration | 69.2 ± 1.5 | 3.4 ± 0.8 | 4.2 ± 1.0 | 13.5 ± 1.3 | 0.92 ± 0.10 | 9.48 ± 1.07 | 1.94 ± 0.64 |
+| − delay awareness (published timetable) | 64.8 ± 1.8 | 10.6 ± 1.6 | 4.1 ± 1.0 | 19.5 ± 1.7 | 0.82 ± 0.09 | 13.30 ± 1.55 | 0.64 ± 0.41 |
+| + proactive (rebooks AT_RISK early) | 69.4 ± 1.6 | 3.2 ± 0.7 | 4.2 ± 1.0 | 13.4 ± 1.3 | 0.86 ± 0.10 | 9.32 ± 1.04 | 1.34 ± 0.59 |
 
 | Piggyback vs | Scenarios | Δ on time (pp) | Δ realized penalty (%) | Δ cost (₹ lakh) | Lower penalty in |
 |---|---|---|---|---|---|
@@ -103,33 +103,33 @@ Realized penalty depends on how much an hour late is worth. The same outcomes, r
 | Next service + truck for late EXPRESS | 60 | **-3.3 ± 1.5** | **-47.6 ± 3.0** | -7.42 ± 0.84 | 60/60 |
 | − optimizer (greedy) | 60 | **0.6 ± 0.3** | **-2.9 ± 1.2** | -0.03 ± 0.04 | 36/60 |
 | − risk pricing (fixed 1.5 h buffer) | 60 | **1.8 ± 0.5** | **-5.4 ± 2.1** | -0.10 ± 0.05 | 49/60 |
-| − stranding calibration | 60 | **-0.1 ± 0.1** | -0.0 ± 0.2 | -0.06 ± 0.03 | 37/60 |
-| − delay awareness (published timetable) | 60 | **4.3 ± 0.9** | **-26.7 ± 4.0** | 0.04 ± 0.05 | 59/60 |
-| + proactive (rebooks AT_RISK early) | 60 | -0.4 ± 0.4 | 2.0 ± 2.4 | 0.00 ± 0.02 | 19/60 |
+| − stranding calibration | 60 | **-0.1 ± 0.1** | -0.0 ± 0.2 | -0.06 ± 0.03 | 39/60 |
+| − delay awareness (published timetable) | 60 | **4.3 ± 0.9** | **-26.6 ± 4.0** | 0.04 ± 0.05 | 59/60 |
+| + proactive (rebooks AT_RISK early) | 60 | -0.4 ± 0.4 | 2.0 ± 2.4 | 0.00 ± 0.02 | 20/60 |
 
 ### Tightness 0.9
 
 | Policy | On time % | Failed % | Unrecovered % | Weighted late h / parcel | Cost (₹ lakh) | Realized penalty (₹ lakh) | Plan time (s) |
 |---|---|---|---|---|---|---|---|
 | Do nothing | 0.0 ± 0.0 | 0.0 ± 0.0 | 100.0 ± 0.0 | 93.5 ± 0.7 | 0.00 ± 0.00 | 61.41 ± 4.99 | 0.00 ± 0.00 |
-| Next service, FCFS (TMS auto-rebook) | 62.0 ± 2.2 | 8.8 ± 1.1 | 4.0 ± 0.9 | 20.3 ± 1.6 | 0.56 ± 0.04 | 14.14 ± 1.71 | 0.93 ± 0.10 |
-| Next service + truck for late EXPRESS | 71.6 ± 1.9 | 7.8 ± 1.1 | 3.6 ± 0.9 | 14.1 ± 1.3 | 8.81 ± 1.04 | 18.20 ± 1.94 | 0.93 ± 0.10 |
-| **Piggyback (risk-aware, CP-SAT)** | 69.0 ± 1.5 | 2.1 ± 0.4 | 4.0 ± 0.9 | 12.3 ± 1.0 | 1.19 ± 0.25 | 9.43 ± 1.12 | 7.90 ± 1.41 |
-| − optimizer (greedy) | 67.2 ± 1.7 | 2.1 ± 0.4 | 4.8 ± 1.0 | 13.6 ± 1.0 | 1.36 ± 0.31 | 10.46 ± 1.31 | 3.06 ± 0.33 |
-| − risk pricing (fixed 1.5 h buffer) | 67.4 ± 1.6 | 1.3 ± 0.4 | 4.8 ± 0.9 | 12.9 ± 1.1 | 1.33 ± 0.29 | 9.95 ± 1.21 | 6.42 ± 1.31 |
-| − stranding calibration | 69.2 ± 1.5 | 2.1 ± 0.4 | 4.0 ± 0.9 | 12.2 ± 1.0 | 1.29 ± 0.28 | 9.46 ± 1.12 | 10.56 ± 1.57 |
-| − delay awareness (published timetable) | 66.0 ± 1.5 | 7.7 ± 1.1 | 4.0 ± 0.9 | 16.9 ± 1.2 | 1.23 ± 0.27 | 12.52 ± 1.44 | 6.70 ± 1.29 |
-| + proactive (rebooks AT_RISK early) | 69.6 ± 1.5 | 2.3 ± 0.4 | 4.1 ± 0.9 | 12.3 ± 1.0 | 1.14 ± 0.27 | 9.33 ± 1.13 | 9.25 ± 1.31 |
+| Next service, FCFS (TMS auto-rebook) | 62.0 ± 2.2 | 8.8 ± 1.1 | 4.0 ± 0.9 | 20.3 ± 1.6 | 0.56 ± 0.04 | 14.14 ± 1.71 | 0.75 ± 0.10 |
+| Next service + truck for late EXPRESS | 71.6 ± 1.9 | 7.8 ± 1.1 | 3.6 ± 0.9 | 14.1 ± 1.3 | 8.81 ± 1.04 | 18.20 ± 1.94 | 0.75 ± 0.10 |
+| **Piggyback (risk-aware, CP-SAT)** | 69.0 ± 1.5 | 2.1 ± 0.4 | 4.0 ± 0.9 | 12.4 ± 1.0 | 1.19 ± 0.27 | 9.44 ± 1.12 | 6.87 ± 1.29 |
+| − optimizer (greedy) | 67.2 ± 1.7 | 2.1 ± 0.4 | 4.8 ± 1.0 | 13.6 ± 1.0 | 1.36 ± 0.31 | 10.46 ± 1.31 | 2.63 ± 0.36 |
+| − risk pricing (fixed 1.5 h buffer) | 67.4 ± 1.6 | 1.3 ± 0.4 | 4.8 ± 0.9 | 12.9 ± 1.1 | 1.33 ± 0.30 | 9.93 ± 1.21 | 5.93 ± 1.26 |
+| − stranding calibration | 69.1 ± 1.5 | 2.1 ± 0.4 | 4.0 ± 0.9 | 12.2 ± 1.0 | 1.28 ± 0.27 | 9.43 ± 1.12 | 9.94 ± 1.62 |
+| − delay awareness (published timetable) | 65.9 ± 1.5 | 7.7 ± 1.0 | 3.9 ± 0.9 | 16.9 ± 1.2 | 1.23 ± 0.27 | 12.58 ± 1.48 | 6.10 ± 1.28 |
+| + proactive (rebooks AT_RISK early) | 69.6 ± 1.5 | 2.3 ± 0.4 | 4.1 ± 0.9 | 12.3 ± 1.0 | 1.14 ± 0.27 | 9.31 ± 1.11 | 8.77 ± 1.36 |
 
 | Piggyback vs | Scenarios | Δ on time (pp) | Δ realized penalty (%) | Δ cost (₹ lakh) | Lower penalty in |
 |---|---|---|---|---|---|
-| Next service, FCFS (TMS auto-rebook) | 60 | **7.1 ± 1.2** | **-31.5 ± 3.6** | 0.63 ± 0.24 | 60/60 |
-| Next service + truck for late EXPRESS | 60 | **-2.6 ± 1.2** | **-48.2 ± 2.7** | -7.62 ± 0.95 | 60/60 |
-| − optimizer (greedy) | 60 | **1.8 ± 0.5** | **-8.5 ± 2.5** | -0.16 ± 0.12 | 53/60 |
-| − risk pricing (fixed 1.5 h buffer) | 60 | **1.6 ± 0.3** | **-4.3 ± 2.2** | -0.13 ± 0.06 | 44/60 |
-| − stranding calibration | 60 | -0.1 ± 0.1 | -0.3 ± 0.4 | -0.09 ± 0.05 | 38/60 |
-| − delay awareness (published timetable) | 60 | **3.0 ± 0.7** | **-23.5 ± 3.6** | -0.04 ± 0.07 | 59/60 |
-| + proactive (rebooks AT_RISK early) | 60 | **-0.6 ± 0.3** | 1.5 ± 1.6 | 0.05 ± 0.05 | 24/60 |
+| Next service, FCFS (TMS auto-rebook) | 60 | **7.0 ± 1.2** | **-31.4 ± 3.6** | 0.63 ± 0.25 | 60/60 |
+| Next service + truck for late EXPRESS | 60 | **-2.6 ± 1.2** | **-48.1 ± 2.7** | -7.62 ± 0.95 | 60/60 |
+| − optimizer (greedy) | 60 | **1.8 ± 0.5** | **-8.4 ± 2.4** | -0.16 ± 0.11 | 53/60 |
+| − risk pricing (fixed 1.5 h buffer) | 60 | **1.5 ± 0.4** | **-4.0 ± 2.2** | -0.14 ± 0.06 | 41/60 |
+| − stranding calibration | 60 | -0.1 ± 0.2 | 0.1 ± 0.5 | -0.09 ± 0.04 | 36/60 |
+| − delay awareness (published timetable) | 60 | **3.1 ± 0.7** | **-23.5 ± 3.6** | -0.04 ± 0.07 | 59/60 |
+| + proactive (rebooks AT_RISK early) | 60 | **-0.6 ± 0.3** | **1.6 ± 1.6** | 0.05 ± 0.05 | 22/60 |
 
 ## Caveats
 

@@ -40,6 +40,7 @@ from simulator.models import ScenarioConfig
 
 from . import auth
 from .events import EventHub
+from .fastjson import FastRoute
 from .observability import Metrics, ObservabilityMiddleware, configure_access_log, metrics_allowed
 from .shift import ShiftReplays
 from .store import SCENARIO_ID, CapacityConflict, Conflict, Invalid, NotFound, RouteContext, ScenarioStore
@@ -131,6 +132,7 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
 
     app = FastAPI(title="Piggyback", version="0.8.0", lifespan=lifespan, dependencies=[Depends(_guard)],
                   description="Delay-aware shipment recovery on scheduled trips with spare capacity.")
+    app.router.route_class = FastRoute  # plain results go straight to json.dumps (api/fastjson.py)
     app.include_router(auth.router(lambda: app.state.store.repo))
     app.add_middleware(ObservabilityMiddleware, metrics=metrics)
     app.state.metrics = metrics

@@ -6,7 +6,7 @@ from detection import OperatorView, detect
 from recovery import Network, OptionsConfig, RecoveryOption, generate_options, leg_capacity, replay
 from recovery import cli as recovery_cli
 from recovery.evaluate import FAILED, LATE, ON_TIME, UNRECOVERED
-from recovery.optimizer import capacity_violations, solve_cpsat, solve_greedy, solve_none
+from recovery.optimizer import capacity_violations, prune_dominated, solve_cpsat, solve_greedy, solve_none
 from recovery.options import MODE_DEDICATED, MODE_LOCAL, MODE_NONE, MODE_PIGGYBACK, PRIORITY_WEIGHT
 from simulator.export import write_all
 from simulator.hubs import MIN_CONNECTION_H
@@ -104,6 +104,23 @@ def test_cpsat_beats_greedy_when_order_matters():
     best = solve_cpsat(options, cap)
     assert best.objective_inr == 1_000
     assert {s: o.mode for s, o in best.chosen.items()} == {"A": MODE_DEDICATED, "B": MODE_PIGGYBACK}
+
+
+def test_pruning_drops_only_options_that_can_never_be_needed():
+    options = {"A": [_opt("A", MODE_PIGGYBACK, ("L1", "L2"), 300), _opt("A", MODE_PIGGYBACK, ("L1",), 200),
+                     _opt("A", MODE_PIGGYBACK, ("L3",), 150), _opt("A", MODE_DEDICATED, (), 900),
+                     _opt("A", MODE_NONE, (), 500)]}
+    kept = {(o.mode, o.capacity_legs) for o in prune_dominated(options)["A"]}
+    # L1+L2 at 300 loses to L1 at 200; the truck at 900 loses to leaving it at 500.
+    assert kept == {(MODE_PIGGYBACK, ("L1",)), (MODE_PIGGYBACK, ("L3",)), (MODE_NONE, ())}
+
+
+def test_pruning_keeps_the_optimum(pipeline):
+    _, _, _, options, cap, plans, _ = pipeline
+    pruned = prune_dominated(options)
+    assert sum(map(len, pruned.values())) < sum(map(len, options.values()))
+    assert solve_cpsat(options, cap).objective_inr == plans["cpsat"].objective_inr
+    assert plans["cpsat"].status == "OPTIMAL"
 
 
 def test_replay_accounts_for_every_stranded_parcel(scenario, pipeline):

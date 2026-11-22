@@ -144,6 +144,23 @@ def test_concurrent_accepts_cannot_overbook_a_leg(repo, world):
             pass
 
 
+def test_decision_heads_always_point_at_the_latest_decision(repo, world):
+    # The trigger-kept heads must say exactly what DISTINCT ON over the whole log says.
+    ships = list(_options(repo, world))[:6]
+    for sid in ships:
+        repo.decide("t7", sid, "DISMISS")
+        repo.decide("t7", sid, "REVOKE")
+        repo.decide("t7", sid, "DISMISS")
+    with repo.pool.connection() as conn:
+        heads = set(conn.execute("SELECT shipment_id, decision_id FROM decision_heads WHERE scenario_id = 't7'"))
+        latest = set(conn.execute(
+            "SELECT DISTINCT ON (shipment_id) shipment_id, decision_id FROM decisions "
+            "WHERE scenario_id = 't7' ORDER BY shipment_id, decision_id DESC"))
+    assert heads == latest and {sid for sid, _ in heads} >= set(ships)
+    for sid in ships:
+        repo.decide("t7", sid, "REVOKE")
+
+
 def test_deleting_a_scenario_cascades(pg_url):
     r = Repo(pg_url, max_size=1)
     try:
