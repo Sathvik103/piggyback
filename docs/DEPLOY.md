@@ -40,6 +40,8 @@ Memory is small: a worker uses about 85 MB at boot and about 105 MB with the tem
 
 [`render.yaml`](../render.yaml) describes the web service (built from the Dockerfile, health check on `/health`, redeployed on every push) and a managed Postgres 16 database in Singapore, the nearest region to India.
 
+The blueprint uses Render's **free** plans. The web service sleeps after 15 minutes without traffic, and the first visit after that waits about a minute. The free database is **deleted 30 days after it's created** (after a 14-day grace period), so the demo has to be recreated or moved to a paid plan by then. For an always-on link, change the two `plan:` lines to `starter` (web) and `basic-256mb` (database); prices are on render.com/pricing. On the free plan's fraction of a CPU, the first start takes a few minutes to build the demo scenario. The server is up meanwhile, and **Try the demo** answers "warming up" until it's ready.
+
 1. In the Render dashboard: **New → Blueprint**, pick this repository, review the plans and prices it shows, and apply.
 2. Wait for the first deploy. The first start runs the migrations and builds the demo template, which takes under a minute.
 3. Open the service URL and press **Try the demo**.

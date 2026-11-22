@@ -5,7 +5,7 @@ services:
     name: piggyback
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: starter               # 0.5 CPU / 512 MB: about 45 concurrent visitors (results/CAPACITY.md)
+    plan: free                  # sleeps after 15 min idle (about a minute to wake); `starter` stays on
     region: singapore           # nearest Render region to India
     healthCheckPath: /health
     autoDeployTrigger: commit   # redeploy on every push to the default branch
@@ -33,7 +33,7 @@ services:
 
 databases:
   - name: piggyback-db
-    plan: basic-256mb
+    plan: free                  # deleted 30 days after creation; `basic-256mb` persists
     region: singapore
     databaseName: piggyback
     user: piggyback

@@ -45,7 +45,7 @@ export function SignInPage({ onSignedIn }: { onSignedIn: (u: User) => void }) {
         err instanceof ApiError && err.status === 429
           ? "Too many demo sessions from your network. Try again in a while."
           : err instanceof ApiError && err.status === 503
-            ? "The demo is busy right now. Try again in a few minutes."
+            ? "The demo is starting up or busy. Try again in a minute."
             : "Couldn't start the demo. Try again.",
       )
     } finally {

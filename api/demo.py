@@ -90,6 +90,8 @@ def router(repo_of, settings: DemoSettings, secure_cookies: bool) -> APIRouter:
             raise HTTPException(429, "too many demo sessions from this address; try again later",
                                 headers={"Retry-After": str(wait)})
         repo = repo_of()
+        if not repo.exists(settings.template) or not repo.plans(settings.template):
+            raise HTTPException(503, "the demo is warming up; try again in a minute", headers={"Retry-After": "30"})
         repo.expire_sandboxes()
         if repo.active_sandboxes() >= settings.max_live:
             raise HTTPException(503, "the demo is full right now; try again in a few minutes",
@@ -97,7 +99,7 @@ def router(repo_of, settings: DemoSettings, secure_cookies: bool) -> APIRouter:
         try:
             sid, token = repo.create_sandbox(settings.template, settings.hours)
         except LookupError as e:
-            raise HTTPException(503, "the demo isn't set up on this server") from e
+            raise HTTPException(503, "the demo is warming up; try again in a minute") from e
         created.fail(ip)  # counts towards this address's hourly allowance
         response.set_cookie(COOKIE, token, max_age=int(settings.hours * 3600), httponly=True, samesite="lax",
                             secure=secure_cookies or request.url.scheme == "https", path="/")

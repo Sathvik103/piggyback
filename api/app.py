@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -103,6 +104,13 @@ def _choice(c: RecoveryOption, ctx: RouteContext) -> dict:
     return {**asdict(c), "route": route, "load_after_pct": round(100 * max(loads), 1) if loads else None}
 
 
+async def _bootstrap_demo(store: ScenarioStore, settings: demo.DemoSettings) -> None:
+    try:
+        await anyio.to_thread.run_sync(demo.ensure_template, store, settings)
+    except Exception:  # noqa: BLE001 - logged; guests keep getting "warming up"
+        logging.getLogger("piggyback").exception("couldn't build the demo template")
+
+
 async def _sweep_sandboxes(repo: Repo, every_s: float = 300.0) -> None:
     """Demo mode: delete expired sandboxes every few minutes, even if nobody signs in."""
     while True:
@@ -130,16 +138,20 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
         app.state.store = ScenarioStore(repo)
         app.state.events = EventHub(database_url)
         app.state.events.start(asyncio.get_running_loop())
-        sweeper = None
+        sweeper = bootstrap = None
         if app.state.demo.enabled:
-            await anyio.to_thread.run_sync(demo.ensure_template, app.state.store, app.state.demo)
+            # Build the demo template in the background: on a small instance it takes a
+            # while, and the server must start listening (hosts fail slow deploys).
+            # Until it's ready, guest sign-in answers "warming up".
+            bootstrap = asyncio.create_task(_bootstrap_demo(app.state.store, app.state.demo))
             sweeper = asyncio.create_task(_sweep_sandboxes(repo))
         metrics.watch(repo.pool, app.state.events)
         try:
             yield
         finally:
-            if sweeper:
-                sweeper.cancel()
+            for task in (sweeper, bootstrap):
+                if task:
+                    task.cancel()
             app.state.events.stop()
             repo.close()
 

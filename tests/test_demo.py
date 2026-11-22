@@ -1,5 +1,7 @@
 """Demo mode: guests in private sandboxes (real Postgres)."""
 
+import time
+
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -22,8 +24,13 @@ def demo(pg_url, make_user, monkeypatch_module):
     monkeypatch_module.setenv("PIGGYBACK_DEMO_PER_IP", "100")
     with TestClient(create_app(pg_url)) as op:
         assert op.post("/auth/login", json={"username": "demo-op", "password": creds}).status_code == 200
-        # The server built the template (and its first plan) on startup.
-        assert op.get(f"/scenarios/{TEMPLATE}/plans").json()[0]["plan_id"] == "p1"
+        # The server builds the template (and its first plan) in the background on startup.
+        for _ in range(240):
+            r = op.get(f"/scenarios/{TEMPLATE}/plans")
+            if r.status_code == 200 and r.json():
+                break
+            time.sleep(0.5)
+        assert r.json()[0]["plan_id"] == "p1"
         assert op.post("/scenarios", json={"scenario_id": "other-1", "seed": 5, "n_shipments": 300}).status_code == 201
         yield op, pg_url
 
@@ -110,7 +117,14 @@ def test_a_fresh_server_builds_its_demo_template(pg_url, monkeypatch):
     monkeypatch.setenv("PIGGYBACK_DEMO_TEMPLATE", "demo-fresh")
     monkeypatch.setenv("PIGGYBACK_DEMO_PER_IP", "100")
     with TestClient(create_app(pg_url)) as c:
-        g = c.post("/auth/guest")
+        # The server answers at once and builds the template in the background.
+        assert c.get("/health").status_code == 200
+        for _ in range(240):
+            g = c.post("/auth/guest")
+            if g.status_code != 503:
+                break
+            assert "warming up" in g.json()["detail"]
+            time.sleep(0.5)
         assert g.status_code == 201, g.text
         sid = g.json()["sandbox"]
         assert [p["plan_id"] for p in c.get(f"/scenarios/{sid}/plans").json()] == ["p1"]
