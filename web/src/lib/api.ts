@@ -278,7 +278,15 @@ export class ApiError extends Error {
   }
 }
 
-export type User = { username: string; display_name: string; role: "operator" | "viewer" }
+export type User = {
+  username: string
+  display_name: string
+  role: "operator" | "viewer" | "guest"
+  /** Demo guests only: their private sandbox and when it expires. */
+  sandbox?: string | null
+  expires_at?: string | null
+}
+export type AuthConfig = { demo: boolean; demo_hours: number | null }
 
 /** Fired when the API says the session is gone (expired, revoked, signed out elsewhere). */
 export const SIGNED_OUT_EVENT = "piggyback:signed-out"
@@ -312,6 +320,8 @@ export const api = {
   login: (username: string, password: string) =>
     request<User>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
   logout: () => request<null>("/auth/logout", { method: "POST" }),
+  authConfig: () => request<AuthConfig>("/auth/config"),
+  guest: () => request<User>("/auth/guest", { method: "POST" }),
   scenarios: () => request<ScenarioSummary[]>("/scenarios"),
   scenario: (sid: string) => request<ScenarioSummary>(sc(sid)),
   createScenario: (body: Record<string, unknown>) =>

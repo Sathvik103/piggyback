@@ -19,6 +19,11 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql://piggyback:piggyback@db:5432/piggyback
+      # Demo mode (docs/DEPLOY.md): e.g. PIGGYBACK_DEMO_TEMPLATE=demo docker compose --profile app up -d
+      PIGGYBACK_DEMO_TEMPLATE: ${PIGGYBACK_DEMO_TEMPLATE:-}
+      PIGGYBACK_DEMO_HOURS: ${PIGGYBACK_DEMO_HOURS:-2}
+      PIGGYBACK_SECURE_COOKIES: ${PIGGYBACK_SECURE_COOKIES:-}
+      PIGGYBACK_TRUST_PROXY: ${PIGGYBACK_TRUST_PROXY:-}
     ports:
       - "8000:8000"
     depends_on:

@@ -159,6 +159,16 @@ Decisions move real freight, so the log has to say who made each one, and not ev
 - **CSRF.** SameSite=Lax cookies plus refusing state changes that carry a foreign `Origin`. JSON-only endpoints mean a plain HTML form can't post to them either.
 - **No credentials in the repo.** The end-to-end setup creates its users through the CLI with fresh random passwords on every run and signs them in; the API tests do the same through a fixture.
 
+## Demo mode
+
+The project is most convincing when someone can use it, so a public instance lets anyone try it without an account (`api/demo.py`, `docs/DEPLOY.md`).
+- **A private copy per visitor, not a shared playground.** On a shared scenario, one visitor's accepts would fill trucks for everyone and anyone could dismiss the whole queue. Each guest instead gets a sandbox copied from a template scenario, and sees only that: other scenarios answer 404, so even their names don't leak.
+- **Copy rows, share memory.** A sandbox copies only what its own plans and decisions refer to: hubs, lanes, corridors, trips and legs (accepting locks legs), shipments, and the template's plans so recommendations show at once. That's a few thousand rows in one transaction, about half a second. Scans, disruptions and truth stay with the template, and the store maps a sandbox to its template for every cached object (operator view, networks, detections), so a visitor costs no extra memory or CPU for the world itself. Measured: about 105 MB per worker with the template loaded.
+- **Guests are a role, not a password.** `guest` has operator powers inside its sandbox. It can't create scenarios, and it can't sign in with a password (its hash never verifies). Sandboxes, guests and sessions all cascade from the sandbox's scenario row, and are swept when they expire, on every guest sign-in and every five minutes.
+- **Limits for a public box:** a cap on live sandboxes (503 "busy, try again") and on new ones per client address per hour (429). Behind a proxy the address comes from `X-Forwarded-For`, but only when `PIGGYBACK_TRUST_PROXY=1`, because otherwise anyone could forge it.
+- **Self-starting.** With demo mode on, the API builds the template and its first plan on startup if they're missing, under an advisory lock so several workers don't race. A fresh database needs no manual step.
+- **A bug it found:** the console used to request the scenario remembered in the browser before the server's list arrived. For a guest, or anyone whose remembered scenario was gone, that meant a burst of 404s. Now nothing is requested until the list says which scenarios exist.
+
 ## Observability and load
 
 - **Metrics by route template.** Requests are labelled `/scenarios/{sid}/...`, never the raw path, so a scanner hitting random URLs can't blow up label cardinality (unmatched paths share one label). Latency is time to first byte, so the long-lived event stream doesn't skew it.

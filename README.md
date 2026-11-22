@@ -63,7 +63,7 @@ flowchart LR
 | `db/`, `api/` | Postgres as system of record (migrations, append-only decisions, capacity holds that can't be overbooked, live events via `NOTIFY`), FastAPI with sign-in, roles, metrics and request tracing. |
 | `web/` | React + TypeScript operator console (Vite, Tailwind, shadcn/ui, TanStack Query, MapLibre + deck.gl), light and dark, phone layouts, WCAG 2.1 AA checked. |
 
-CI runs lint, 122 Python tests (including Postgres, a concurrency race and the API), a benchmark smoke run, 27 Playwright browser tests (end to end, accessibility in both themes, a phone layout) and a load-test smoke run on every push.
+CI runs lint, 130 Python tests (including Postgres, a concurrency race, the API and demo sandboxes), a benchmark smoke run, 28 Playwright browser tests (end to end, accessibility in both themes, a phone layout, a demo guest) and a load-test smoke run on every push.
 
 ## Quick start
 
@@ -77,7 +77,11 @@ docker compose --profile app up -d --build
 docker compose exec api python -m db user add asha --name "Asha R."
 ```
 
-Then open http://localhost:8000/ and sign in (API docs at `/docs`). For development:
+Then open http://localhost:8000/ and sign in (API docs at `/docs`).
+
+**Demo mode**, for letting anyone try it without an account: start it with `PIGGYBACK_DEMO_TEMPLATE=demo docker compose --profile app up -d --build` and the sign-in page leads with **Try the demo**. Each visitor gets a private copy of the scenario for two hours and a short guided tour. [docs/DEPLOY.md](docs/DEPLOY.md) covers hosting it publicly (a Render blueprint is in [`render.yaml`](render.yaml)).
+
+For development:
 
 ```bash
 pip install -r requirements.txt
@@ -208,6 +212,7 @@ Below the limit no request failed and every live update reached every browser wi
 - **Replay:** a whole simulated shift worked hour by hour by Piggyback and by next-service rebooking, side by side, on a time slider (1×, 3×, 6×). The map shows recoveries in flight, dedicated trucks, closures and lane delays; the day's result is set against all 20 days of the shift benchmark. Lab only, since the simulator's truth decides which bookings break.
 - **Benchmark:** the headline with its confidence interval, the stress plot, where the gain comes from, and the method.
 - **Lab:** scenarios (including the stress conditions) and detection precision and recall against the truth.
+- **Demo mode:** with `PIGGYBACK_DEMO_TEMPLATE` set, visitors press **Try the demo** and get a guest session in a private copy of that scenario, with a five-step guided tour (queue, recommendation, map, replay, benchmark). Guests can do everything an operator can inside their copy and see nothing else. Copies share the template's cached world, so a visitor costs a few thousand database rows and no extra memory; they expire after two hours. Limits per address and in total keep a public instance from filling up.
 
 When another operator decides or plans, the queue, map and plans refresh in place with a short notice. Light and dark themes; on phones the rail becomes a bottom tab bar and panels stack. The base map is built from Natural Earth's India point-of-view boundaries (171 KB, committed): no tile server or API key, works offline, and India's borders match the official map of India.
 
@@ -227,6 +232,7 @@ FastAPI backed by Postgres, the system of record for scenarios, plans and decisi
 | `POST /scenarios/{id}/decisions`, `GET .../decisions` | `ACCEPT` a plan's choice or a live option, `DISMISS`, or `REVOKE`; 409 if the capacity is gone. Decisions in force. |
 | `GET /scenarios/{id}/events` | Server-sent events: `decision` and `plan` as each commits, `resync` if any may have been missed |
 | `POST /auth/login`, `/auth/logout`, `GET /auth/me` | Sign in, sign out, who is signed in |
+| `GET /auth/config`, `POST /auth/guest` | Whether demo mode is on; start a guest session in a private sandbox |
 | `GET /metrics` | Prometheus metrics (loopback or bearer token) |
 | `GET /scenarios/{id}/evaluation/...`, `GET /lab/shift` | Lab only, reads ground truth: detection score, plan replays, a whole-shift replay |
 
@@ -267,14 +273,14 @@ db/          migrations, migration runner, repository, `python -m db` admin CLI
 results/     every published number, as CSV and Markdown
 scripts/     load and capacity tests, detection evaluation and calibration, base map and road data builders
 tests/       simulator, migrations, Postgres (incl. a concurrency race), detection, recovery, risk, shifts, API
-docs/        DECISIONS.md: every design decision, its trade-offs, and what was tried and dropped
+docs/        DECISIONS.md (every design decision, its trade-offs, what was tried and dropped), DEPLOY.md
 ```
 
 ## Known limitations
 
 - Results come from Piggyback's own simulator. Road distances and drive times are real (OSRM over OpenStreetMap), but truck speed is scaled to an assumed 45 km/h average, vehicle costs and the ₹250 value of a late hour are assumed, and spare capacity is sampled rather than derived from real loads.
 - The replay checks each parcel's own plan against the truth but doesn't re-simulate the network afterwards; the shift benchmark does, hour by hour, but only for bookings and their breaks.
-- Nothing is hosted publicly, and cross-origin requests are allowed only from localhost. Accounts are local to the database: no single sign-on, password reset by email, or per-scenario permissions. The sign-in throttle is per API process.
+- Not hosted yet: demo mode, `render.yaml` and [docs/DEPLOY.md](docs/DEPLOY.md) are ready for a public instance. Cross-origin requests are allowed only from localhost. Accounts are local to the database: no single sign-on, password reset by email, or per-scenario permissions. The sign-in throttle is per API process.
 - Detections aren't stored: they're recomputed (and cached) from the scans, which keeps them consistent with the detector's code.
 - About 4% of hub pairs can't be completed before the timetable ends at hour 144; for those, recovery can only use a dedicated truck.
 - The browser tests cover each page's main path, two operators seeing each other's decisions live, sign-in, read-only viewers, WCAG 2.1 AA in both themes and a phone layout, and fail on any console error. They don't cover every edge case.

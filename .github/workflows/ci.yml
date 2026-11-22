@@ -55,7 +55,8 @@ jobs:
         run: python -m benchmark.run --quick --workers 2 --out /tmp/bench/quick.csv
       - name: Start the API (serves the built web app)
         run: |
-          python -m uvicorn api.app:create_app --factory --port 8000 > /tmp/api.log 2>&1 &
+          # Demo mode on (sandboxes copied from the e2e scenario), so guest.spec.ts runs too.
+          PIGGYBACK_DEMO_TEMPLATE=e2e python -m uvicorn api.app:create_app --factory --port 8000 > /tmp/api.log 2>&1 &
           for i in $(seq 1 60); do curl -sf localhost:8000/health && exit 0; sleep 1; done
           cat /tmp/api.log; exit 1
       - name: End-to-end tests (Playwright)

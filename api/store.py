@@ -79,6 +79,7 @@ class ScenarioStore:
         self._static: dict[str, Static] = {}
         self._detection_index: dict[tuple[str, float], dict[str, Detection]] = {}
         self._detection_dicts: dict[tuple[str, float], list[dict]] = {}
+        self._base: dict[str, str] = {}  # demo sandbox -> its template (same world, own decisions)
 
     # ------------------------------------------------------------------ scenarios
 
@@ -102,7 +103,20 @@ class ScenarioStore:
 
     # ------------------------------------------------------------------ operator data
 
+    def base(self, sid: str) -> str:
+        """Where a scenario's world comes from: itself, or for a demo sandbox, its template.
+        A sandbox's world is a copy of the template's, so every cache below is shared and a
+        visitor's sandbox costs no extra memory or CPU; only plans and decisions are its own."""
+        with self._lock:
+            if sid in self._base:
+                return self._base[sid]
+        b = (self.repo.sandbox_template(sid) if SCENARIO_ID.match(sid) else None) or sid
+        with self._lock:
+            self._base[sid] = b
+        return b
+
     def view(self, sid: str) -> OperatorView:
+        sid = self.base(sid)
         with self._lock:
             if sid not in self._views:
                 v = self.repo.view(sid) if SCENARIO_ID.match(sid) else None
@@ -112,6 +126,7 @@ class ScenarioStore:
             return self._views[sid]
 
     def static(self, sid: str) -> Static:
+        sid = self.base(sid)
         view = self.view(sid)
         with self._lock:
             if sid not in self._static:
@@ -146,6 +161,7 @@ class ScenarioStore:
         return RouteContext(st.legs, st.dest, st.totals, free)
 
     def network(self, sid: str) -> Network:
+        sid = self.base(sid)
         with self._lock:
             if sid not in self._networks:
                 self._networks[sid] = Network(self.view(sid))
@@ -153,6 +169,7 @@ class ScenarioStore:
 
     def risk_inputs(self, sid: str) -> tuple[Network, DelayModel]:
         """The unbuffered network and the learned delay model, for risk pricing (cached)."""
+        sid = self.base(sid)
         with self._lock:
             if sid not in self._risk:
                 view = self.view(sid)
@@ -167,6 +184,7 @@ class ScenarioStore:
                             buffered=self.network(sid), model=model)
 
     def detections(self, sid: str, grace_h: float) -> list[Detection]:
+        sid = self.base(sid)
         key = (sid, round(grace_h, 2))
         with self._lock:
             if key not in self._detections:
@@ -175,6 +193,7 @@ class ScenarioStore:
 
     def detection_dicts(self, sid: str, grace_h: float) -> list[dict]:
         """Detections as JSON-ready dicts, cached (they never change for a grace period)."""
+        sid = self.base(sid)
         key = (sid, round(grace_h, 2))
         dets = self.detections(sid, grace_h)
         with self._lock:
@@ -183,6 +202,7 @@ class ScenarioStore:
             return self._detection_dicts[key]
 
     def detection(self, sid: str, grace_h: float, shipment_id: str) -> Detection | None:
+        sid = self.base(sid)
         key = (sid, round(grace_h, 2))
         dets = self.detections(sid, grace_h)
         with self._lock:
@@ -291,7 +311,7 @@ class ScenarioStore:
 
     def truth(self, sid: str) -> tuple[list[TruthRecord], dict[str, float]]:
         self.check(sid)
-        return self.repo.truth(sid)
+        return self.repo.truth(self.base(sid))
 
 
 def _with_id(p: dict) -> dict:

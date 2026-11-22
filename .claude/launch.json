@@ -46,6 +46,23 @@
       ],
       "port": 8001,
       "url": "http://localhost:8001"
+    },
+    {
+      "name": "api-demo",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "api.app:create_app",
+        "--factory",
+        "--port",
+        "8003"
+      ],
+      "env": {
+        "PIGGYBACK_DEMO_TEMPLATE": "demo"
+      },
+      "port": 8003,
+      "url": "http://localhost:8003"
     }
   ]
 }

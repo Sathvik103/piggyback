@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api } from "@/lib/api"
 import { dayTime } from "@/lib/format"
 import { useCreateScenario, useScenarios } from "@/lib/queries"
-import { READ_ONLY_HINT, useAuth } from "@/lib/auth"
+import { GUEST_HINT, READ_ONLY_HINT, useAuth } from "@/lib/auth"
 import { PageHeader } from "@/components/Metric"
 import { useScenario } from "@/lib/scenario"
 
@@ -96,7 +96,7 @@ function DetectionQuality() {
 
 function CreateScenario({ onCreated }: { onCreated: (sid: string) => void }) {
   const create = useCreateScenario()
-  const { canEdit } = useAuth()
+  const { canCreate, isGuest } = useAuth()
   const [f, setF] = useState({
     scenario_id: "", seed: "7", n_shipments: "3000", capacity_tightness: "0.5", anomaly_rate: "0.04",
     trip_delay_rate: "0.2", scan_lag_rate: "0.05", delay_mode: "trip", cancel_rate: "0", capacity_correlation: "0",
@@ -168,9 +168,10 @@ function CreateScenario({ onCreated }: { onCreated: (sid: string) => void }) {
         </div>
       </fieldset>
       {error && <p className="text-sm text-critical" role="alert">{error}</p>}
-      <Button type="submit" className="w-full" disabled={create.isPending || !canEdit} title={canEdit ? undefined : READ_ONLY_HINT}>
+      <Button type="submit" className="w-full" disabled={create.isPending || !canCreate} title={canCreate ? undefined : isGuest ? GUEST_HINT : READ_ONLY_HINT}>
         <Plus className="size-4" aria-hidden /> {create.isPending ? "Generating…" : "Generate scenario"}
       </Button>
+      {isGuest && <p className="text-xs text-muted-foreground">{GUEST_HINT}</p>}
     </form>
   )
 }

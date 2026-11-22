@@ -38,7 +38,7 @@ from detection.detector import KIND_AT_RISK
 from recovery import OptionsConfig, RecoveryOption, replay
 from simulator.models import ScenarioConfig
 
-from . import auth
+from . import auth, demo
 from .events import EventHub
 from .fastjson import FastRoute
 from .observability import Metrics, ObservabilityMiddleware, configure_access_log, metrics_allowed
@@ -103,6 +103,16 @@ def _choice(c: RecoveryOption, ctx: RouteContext) -> dict:
     return {**asdict(c), "route": route, "load_after_pct": round(100 * max(loads), 1) if loads else None}
 
 
+async def _sweep_sandboxes(repo: Repo, every_s: float = 300.0) -> None:
+    """Demo mode: delete expired sandboxes every few minutes, even if nobody signs in."""
+    while True:
+        try:
+            await anyio.to_thread.run_sync(repo.expire_sandboxes)
+        except Exception:  # noqa: BLE001 - a failed sweep is retried next time
+            pass
+        await asyncio.sleep(every_s)
+
+
 def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> FastAPI:
     metrics = Metrics()
     configure_access_log()
@@ -120,10 +130,16 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
         app.state.store = ScenarioStore(repo)
         app.state.events = EventHub(database_url)
         app.state.events.start(asyncio.get_running_loop())
+        sweeper = None
+        if app.state.demo.enabled:
+            await anyio.to_thread.run_sync(demo.ensure_template, app.state.store, app.state.demo)
+            sweeper = asyncio.create_task(_sweep_sandboxes(repo))
         metrics.watch(repo.pool, app.state.events)
         try:
             yield
         finally:
+            if sweeper:
+                sweeper.cancel()
             app.state.events.stop()
             repo.close()
 
@@ -134,6 +150,10 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
                   description="Delay-aware shipment recovery on scheduled trips with spare capacity.")
     app.router.route_class = FastRoute  # plain results go straight to json.dumps (api/fastjson.py)
     app.include_router(auth.router(lambda: app.state.store.repo))
+    demo_settings = demo.DemoSettings.from_env()
+    app.state.demo = demo_settings
+    app.include_router(demo.router(lambda: app.state.store.repo, demo_settings,
+                                   os.environ.get("PIGGYBACK_SECURE_COOKIES") == "1"))
     app.add_middleware(ObservabilityMiddleware, metrics=metrics)
     app.state.metrics = metrics
     app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
@@ -170,7 +190,10 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
         return Response(generate_latest(metrics.registry), media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/scenarios")
-    def list_scenarios():
+    def list_scenarios(request: Request):
+        user = auth.current_user(request)
+        if user["role"] == "guest":  # a guest sees only their own sandbox
+            return [{"scenario_id": user["sandbox"], **store().summary(user["sandbox"]), "sandbox": True}]
         return store().list()
 
     @app.post("/scenarios", status_code=201)

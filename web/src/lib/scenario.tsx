@@ -32,9 +32,10 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
   const [chosen, setSidState] = useState<string | null>(() => stored("piggyback.sid"))
   const [grace, setGraceState] = useState<number>(() => Number(stored("piggyback.grace") ?? 2) || 2)
 
-  // Fall back to the first scenario if the remembered one is gone.
+  // Only a scenario the server listed for this user: a remembered one may be gone, or
+  // not this user's (a demo guest sees only their own sandbox). None until the list is in.
   const list = scenarios.data
-  const sid = list && !list.some((s) => s.scenario_id === chosen) ? (list[0]?.scenario_id ?? null) : chosen
+  const sid = !list ? null : list.some((s) => s.scenario_id === chosen) ? chosen : (list[0]?.scenario_id ?? null)
 
   const value = useMemo<ScenarioState>(
     () => ({

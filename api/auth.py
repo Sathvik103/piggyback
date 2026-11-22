@@ -8,6 +8,7 @@
 - Changes must come from the app's own origin (or a local dev server): a request
   that carries a foreign `Origin` is refused, on top of SameSite cookies.
 - Failed sign-ins are throttled per client and username.
+- Demo guests (api/demo.py) may do anything inside their own sandbox, and nothing else.
 """
 
 from __future__ import annotations
@@ -90,8 +91,20 @@ def guard(repo_of, request: Request) -> None:
     if user is None:
         raise HTTPException(401, "sign in required")
     request.state.user = user
-    if request.method not in SAFE_METHODS and user["role"] != "operator":
+    if user["role"] == "guest":
+        guest_may(user, request.method, request.url.path)
+    elif request.method not in SAFE_METHODS and user["role"] != "operator":
         raise HTTPException(403, "read-only access: only operators can change things")
+
+
+def guest_may(user: dict, method: str, path: str) -> None:
+    """Demo guests (api/demo.py) have an operator's powers inside their own sandbox only.
+    Other scenarios look like they don't exist (404), so a guest can't learn their names."""
+    if path.startswith("/scenarios/"):
+        if path.split("/")[2] != user.get("sandbox"):
+            raise HTTPException(404, "not found")
+    elif path == "/scenarios" and method != "GET":
+        raise HTTPException(403, "guests can't create scenarios")
 
 
 def router(repo_of) -> APIRouter:
@@ -137,4 +150,4 @@ def current_user(request: Request) -> dict:
     return request.state.user
 
 
-__all__ = ["COOKIE", "Throttle", "guard", "router", "current_user", "is_public"]
+__all__ = ["COOKIE", "Throttle", "guard", "guest_may", "router", "current_user", "is_public"]

@@ -28,7 +28,10 @@ from .passwords import hash_password, verify_dummy, verify_password
 DEFAULT_URL = os.environ.get("DATABASE_URL", "postgresql://piggyback:piggyback@localhost:5433/piggyback")
 
 ACCEPT, DISMISS, REVOKE = "ACCEPT", "DISMISS", "REVOKE"
-ROLES = ("operator", "viewer")
+ROLES = ("operator", "viewer")   # accounts an administrator creates; guests come from demo sandboxes
+# What a demo sandbox copies from its template: what its own plans and decisions refer to
+# (decisions lock trip legs and point at shipments). Everything else is read from the template.
+SANDBOX_TABLES = ("hubs", "lanes", "corridors", "trips", "trip_legs", "shipments", "plans", "plan_choices")
 SESSION_HOURS = 12
 _OPTION_COLS = [f.name for f in fields(RecoveryOption)]
 
@@ -52,7 +55,8 @@ class Repo:
 
     def scenarios(self) -> list[dict]:
         with self.pool.connection() as conn:
-            rows = conn.execute("SELECT scenario_id, summary FROM scenarios ORDER BY scenario_id").fetchall()
+            rows = conn.execute("SELECT scenario_id, summary FROM scenarios WHERE scenario_id NOT IN "
+                                "(SELECT scenario_id FROM demo_sandboxes) ORDER BY scenario_id").fetchall()
         return [{"scenario_id": sid, **s} for sid, s in rows]
 
     def scenario(self, sid: str) -> dict | None:
@@ -242,7 +246,7 @@ class Repo:
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute("SELECT username, display_name, role, password_hash, disabled FROM users "
                               "WHERE username = %s", (username,)).fetchone()
-        if row is None:
+        if row is None or row["role"] == "guest":  # guests have no password; they come in through the demo
             return verify_dummy(password) or None
         if not verify_password(password, row["password_hash"]) or row["disabled"]:
             return None
@@ -261,9 +265,61 @@ class Repo:
     def session_user(self, token: str) -> dict | None:
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             return cur.execute(
-                "SELECT u.username, u.display_name, u.role FROM sessions s JOIN users u USING (username) "
+                "SELECT u.username, u.display_name, u.role, b.scenario_id AS sandbox, b.expires_at "
+                "FROM sessions s JOIN users u USING (username) LEFT JOIN demo_sandboxes b USING (username) "
                 "WHERE s.token_sha256 = %s AND s.expires_at > now() AND NOT u.disabled",
                 (_token_hash(token),)).fetchone()
+
+    # ------------------------------------------------------------------ demo sandboxes
+
+    def _columns(self, conn, table: str) -> list[str]:
+        return [r[0] for r in conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() "
+            "AND table_name = %s ORDER BY ordinal_position", (table,))]
+
+    def create_sandbox(self, template: str, hours: float) -> tuple[str, str]:
+        """A private copy of `template` for one guest, and that guest's session token.
+        Copies only SANDBOX_TABLES (a few thousand rows), in one transaction."""
+        sid = "g-" + secrets.token_hex(6)
+        token = secrets.token_urlsafe(32)
+        with self.pool.connection() as conn, conn.transaction():
+            if conn.execute("SELECT 1 FROM scenarios WHERE scenario_id = %s", (template,)).fetchone() is None:
+                raise LookupError(f"demo template {template!r} doesn't exist")
+            conn.execute("INSERT INTO users (username, display_name, role, password_hash) "
+                         "VALUES (%s, 'Guest', 'guest', '!')", (sid,))  # '!' never verifies
+            conn.execute("INSERT INTO scenarios (scenario_id, seed, start_at, now_h, horizon_h, config, summary) "
+                         "SELECT %s, seed, start_at, now_h, horizon_h, config, summary FROM scenarios "
+                         "WHERE scenario_id = %s", (sid, template))
+            for table in SANDBOX_TABLES:
+                cols = self._columns(conn, table)
+                select = ", ".join("%s" if c == "scenario_id" else c for c in cols)
+                conn.execute(f"INSERT INTO {table} ({', '.join(cols)}) SELECT {select} FROM {table} "
+                             "WHERE scenario_id = %s", (sid, template))
+            conn.execute("INSERT INTO demo_sandboxes (scenario_id, template, username, expires_at) "
+                         "VALUES (%s, %s, %s, now() + make_interval(secs => %s))", (sid, template, sid, hours * 3600))
+            conn.execute("INSERT INTO sessions (token_sha256, username, expires_at) "
+                         "VALUES (%s, %s, now() + make_interval(secs => %s))", (_token_hash(token), sid, hours * 3600))
+        return sid, token
+
+    def sandbox_template(self, sid: str) -> str | None:
+        """The template a sandbox was copied from, or None if `sid` isn't a sandbox."""
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT template FROM demo_sandboxes WHERE scenario_id = %s", (sid,)).fetchone()
+        return row[0] if row else None
+
+    def active_sandboxes(self) -> int:
+        with self.pool.connection() as conn:
+            return conn.execute("SELECT count(*) FROM demo_sandboxes WHERE expires_at > now()").fetchone()[0]
+
+    def expire_sandboxes(self) -> int:
+        """Delete expired sandboxes (everything they wrote cascades) and their guests."""
+        with self.pool.connection() as conn, conn.transaction():
+            gone = conn.execute(
+                "DELETE FROM scenarios WHERE scenario_id IN "
+                "(SELECT scenario_id FROM demo_sandboxes WHERE expires_at <= now())").rowcount
+            conn.execute("DELETE FROM users WHERE role = 'guest' AND username NOT IN "
+                         "(SELECT username FROM demo_sandboxes)")
+        return gone
 
     def end_session(self, token: str) -> None:
         with self.pool.connection() as conn:

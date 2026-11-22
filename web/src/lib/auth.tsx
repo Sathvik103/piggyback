@@ -4,7 +4,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, type ReactN
 import { api, SIGNED_OUT_EVENT, type User } from "@/lib/api"
 import { SignInPage } from "@/pages/SignInPage"
 
-type Auth = { user: User; canEdit: boolean; signOut: () => Promise<void> }
+type Auth = {
+  user: User
+  /** Operators, and demo guests inside their own sandbox. */
+  canEdit: boolean
+  /** Creating scenarios: operators only. */
+  canCreate: boolean
+  isGuest: boolean
+  signOut: () => Promise<void>
+}
 const AuthContext = createContext<Auth | null>(null)
 const ME = ["me"] as const
 
@@ -29,7 +37,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     signedOut()
   }, [signedOut])
 
-  const value = useMemo(() => (me.data ? { user: me.data, canEdit: me.data.role === "operator", signOut } : null), [me.data, signOut])
+  const value = useMemo(() => {
+    const u = me.data
+    return u ? { user: u, canEdit: u.role !== "viewer", canCreate: u.role === "operator", isGuest: u.role === "guest", signOut } : null
+  }, [me.data, signOut])
 
   if (me.isPending) return <div className="app-backdrop h-dvh" aria-busy="true" />
   if (!value) return <SignInPage onSignedIn={(u) => qc.setQueryData(ME, u)} />
@@ -43,3 +54,4 @@ export function useAuth(): Auth {
 }
 
 export const READ_ONLY_HINT = "Read-only access: only operators can make changes."
+export const GUEST_HINT = "In the demo you work in your own copy of one scenario; generating new ones needs an operator account."

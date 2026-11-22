@@ -1,0 +1,40 @@
+# Render blueprint: the public demo (docs/DEPLOY.md). Dashboard: New > Blueprint > this repo.
+# Check plan names and prices on render.com before applying; they change over time.
+services:
+  - type: web
+    name: piggyback
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter               # 0.5 CPU / 512 MB: about 45 concurrent visitors (results/CAPACITY.md)
+    region: singapore           # nearest Render region to India
+    healthCheckPath: /health
+    autoDeploy: true            # redeploy on every push to the default branch
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: piggyback-db
+          property: connectionString
+      - key: PIGGYBACK_DEMO_TEMPLATE
+        value: demo             # built on first start (seed 42 + a CP-SAT plan)
+      - key: PIGGYBACK_DEMO_HOURS
+        value: "2"
+      - key: PIGGYBACK_DEMO_MAX
+        value: "200"
+      - key: PIGGYBACK_DEMO_PER_IP
+        value: "10"
+      - key: PIGGYBACK_TRUST_PROXY
+        value: "1"              # Render's proxy sets X-Forwarded-For
+      - key: PIGGYBACK_SECURE_COOKIES
+        value: "1"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: PIGGYBACK_METRICS_TOKEN
+        generateValue: true     # /metrics for a scraper; open to nobody else
+
+databases:
+  - name: piggyback-db
+    plan: basic-256mb
+    region: singapore
+    databaseName: piggyback
+    user: piggyback
+    postgresMajorVersion: "16"  # PostGIS is enabled by the first migration

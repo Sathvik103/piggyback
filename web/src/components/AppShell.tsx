@@ -1,8 +1,9 @@
-import { ChartColumn, FlaskConical, History, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, RefreshCw, Sun } from "lucide-react"
+import { ChartColumn, Compass, FlaskConical, History, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, RefreshCw, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
 import { NavLink, Outlet, useLocation } from "react-router"
 import { toast } from "sonner"
 
+import { DemoTour, OPEN_TOUR_EVENT } from "@/components/DemoTour"
 import { LogoMark, Wordmark } from "@/components/Logo"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -57,6 +58,7 @@ export function AppShell() {
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopBar />
+        <DemoTour />
         <main className="min-h-0 flex-1 overflow-auto focus-visible:outline-none" tabIndex={0}>
           <PageTransition>
             <Outlet />
@@ -113,7 +115,7 @@ function TopBar() {
   const createPlan = useCreatePlan(sid)
   const latest = plans.data?.at(-1)
   const live = useLiveUpdates(sid)
-  const { canEdit } = useAuth()
+  const { canEdit, isGuest, user } = useAuth()
 
   const replan = () =>
     createPlan.mutate(
@@ -133,18 +135,22 @@ function TopBar() {
         <LogoMark size={26} className="md:hidden" />
         <Wordmark />
       </div>
-      <Select value={sid ?? undefined} onValueChange={setSid}>
-        <SelectTrigger size="sm" className="w-32 sm:w-44" aria-label="Scenario">
-          <SelectValue placeholder="Scenario" />
-        </SelectTrigger>
-        <SelectContent>
-          {scenarios.data?.map((s) => (
-            <SelectItem key={s.scenario_id} value={s.scenario_id}>
-              {s.scenario_id}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {isGuest ? (
+        <GuestChip expiresAt={user.expires_at ?? null} />
+      ) : (
+        <Select value={sid ?? undefined} onValueChange={setSid}>
+          <SelectTrigger size="sm" className="w-32 sm:w-44" aria-label="Scenario">
+            <SelectValue placeholder="Scenario" />
+          </SelectTrigger>
+          <SelectContent>
+            {scenarios.data?.map((s) => (
+              <SelectItem key={s.scenario_id} value={s.scenario_id}>
+                {s.scenario_id}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <span className="chip">
         {summary.data && (
           <Tooltip>
@@ -188,6 +194,11 @@ function TopBar() {
         <RefreshCw className={cn("size-4", createPlan.isPending && "animate-spin")} aria-hidden />
         {createPlan.isPending ? "Planning…" : latest ? "Re-plan" : "Plan now"}
       </Button>
+      {isGuest && (
+        <Button size="sm" variant="ghost" onClick={() => window.dispatchEvent(new Event(OPEN_TOUR_EVENT))}>
+          <Compass className="size-4" aria-hidden /> <span className="hidden sm:inline">Tour</span>
+        </Button>
+      )}
       <div className="md:hidden">
         <ThemeToggle />
       </div>
@@ -210,7 +221,7 @@ function UserMenu() {
         <DropdownMenuLabel className="font-normal">
           <div className="text-sm font-medium">{user.display_name}</div>
           <div className="text-xs text-muted-foreground">
-            {user.username} · {user.role === "operator" ? "Operator" : "Viewer (read-only)"}
+            {user.role === "guest" ? "Demo guest · your own copy" : `${user.username} · ${user.role === "operator" ? "Operator" : "Viewer (read-only)"}`}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -219,6 +230,24 @@ function UserMenu() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+function GuestChip({ expiresAt }: { expiresAt: string | null }) {
+  const until = expiresAt ? new Date(expiresAt) : null
+  const time = until?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="chip" tabIndex={0}>
+          <span className="size-1.5 rounded-full bg-s1" aria-hidden />
+          <span>Demo · your copy</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        A private copy of the demo scenario. Nobody else sees your decisions{time ? `; it resets at ${time}` : ""}.
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
