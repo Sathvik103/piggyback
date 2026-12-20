@@ -24,8 +24,8 @@ export function LabPage() {
   return (
     <div className="space-y-4 p-3 sm:p-4">
     <PageHeader title="Lab" description="Generate scenarios, including the stress conditions, and score detection against the hidden truth." />
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="space-y-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0 space-y-4">
         <section className="surface">
           <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Scenarios</h2>
           {scenarios.isLoading ? (
@@ -46,7 +46,8 @@ export function LabPage() {
                 {scenarios.data?.map((s) => (
                   <TableRow key={s.scenario_id}>
                     <TableCell className="font-medium">
-                      {s.scenario_id} <span className="text-xs font-normal text-muted-foreground">seed {s.seed}</span>
+                      {s.scenario_id.startsWith("g-") ? "Your demo copy" : s.scenario_id}{" "}
+                      <span className="text-xs font-normal text-muted-foreground">seed {s.seed}</span>
                     </TableCell>
                     <TableCell className="text-muted-foreground">{dayTime(s.start_at, s.now_h)}</TableCell>
                     <TableCell className="text-right tabular-nums">{s.shipments.toLocaleString("en-IN")}</TableCell>

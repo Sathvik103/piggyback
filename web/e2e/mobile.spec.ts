@@ -22,8 +22,14 @@ test("the bottom tab bar reaches every page, none scrolls sideways and all pass 
     await expect(page).toHaveURL(new RegExp(p.path.replace("/app/", "").replace(/[#/]/g, "\\$&") + "$"))
     await expect(page.getByText(p.ready).first()).toBeVisible({ timeout: 60_000 }) // the replay simulates a shift on first visit
     await page.waitForLoadState("networkidle")
-    const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
+    // <main> is its own scroll container, so measure it as well as the document.
+    const [scroll, mainScroll, width] = await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.querySelector("main")!.scrollWidth,
+      window.innerWidth,
+    ])
     expect(scroll, `${p.tab} fits the screen`).toBeLessThanOrEqual(width)
+    expect(mainScroll, `${p.tab} content fits the screen`).toBeLessThanOrEqual(width)
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude(".maplibregl-canvas").analyze()
     expect(axe.violations.map((v) => `${p.tab}: ${v.id} ${v.nodes[0]?.target.join(" ")}`)).toEqual([])
   }

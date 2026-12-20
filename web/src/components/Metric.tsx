@@ -35,7 +35,7 @@ export function Metric({ icon: Icon, label, value, sub, tone = "neutral", valueT
   return (
     <div className={cn("flex items-start surface", compact ? "gap-2.5 px-3.5 py-3" : "gap-3 px-4 py-3.5", className)} title={hint}>
       <span
-        className={cn("mt-0.5 flex shrink-0 items-center justify-center rounded-xl", compact ? "size-8" : "size-9")}
+        className={cn("mt-0.5 hidden shrink-0 items-center justify-center rounded-xl sm:flex", compact ? "size-8" : "size-9")}
         style={{ background: `color-mix(in oklab, ${c} 12%, transparent)`, color: c, boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${c} 16%, transparent)` }}
         aria-hidden
       >
@@ -50,7 +50,7 @@ export function Metric({ icon: Icon, label, value, sub, tone = "neutral", valueT
             {value}
           </div>
         )}
-        {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
+        {sub && <div className="line-clamp-2 text-xs text-muted-foreground">{sub}</div>}
         {progress != null && !loading && (
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-foreground/[0.06]" role="presentation">
             <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.round(100 * Math.min(1, Math.max(0, progress)))}%`, background: c }} />

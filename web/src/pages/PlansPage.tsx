@@ -122,8 +122,8 @@ function PlanDetail({ planId }: { planId: string }) {
   const rows = p.choices.filter((c) => mode === "ALL" || c.mode === mode)
   const onTime = p.choices.filter((c) => c.mode !== "NONE" && c.lateness_h <= 0.01).length
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+    <div className="@container space-y-4">
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5">
         <Metric compact icon={Package} tone="accent" label="Parcels planned" value={String(p.shipments)} sub={`plan ${p.plan_id}`} />
         <Metric compact icon={CircleCheck} tone="good" label="Planned on time" value={`${onTime}`} sub={`of ${p.shipments} parcels`} progress={onTime / Math.max(1, p.shipments)} />
         <Metric compact icon={IndianRupee} label="Money spent" value={inr(p.cost_inr)} sub="trucks and handling" />
@@ -141,7 +141,7 @@ function PlanDetail({ planId }: { planId: string }) {
           {!showTruth && <Button variant="outline" size="sm" onClick={() => setShowTruth(true)}>Replay</Button>}
         </div>
         {showTruth && (truth.data ? (
-          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="mt-3 grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5">
             <Stat label="Stranded home on time" value={`${Math.round(truth.data.kpis.on_time_rate * 100)}%`} sub={`${truth.data.kpis.on_time} of ${truth.data.kpis.stranded}`} tone="good" />
             <Stat label="Recovered late" value={String(truth.data.kpis.late)} />
             <Stat label="Failed in reality" value={String(truth.data.kpis.failed)} tone={truth.data.kpis.failed ? "critical" : undefined} />

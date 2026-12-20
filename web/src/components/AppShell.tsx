@@ -74,7 +74,7 @@ export function AppShell() {
 function PageTransition({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation()
   return (
-    <div key={pathname} className="h-full animate-in fade-in-0 slide-in-from-bottom-1 duration-300 motion-reduce:animate-none">
+    <div key={pathname} className="h-full animate-in fade-in-50 slide-in-from-bottom-1 duration-300 motion-reduce:animate-none">
       {children}
     </div>
   )
@@ -179,7 +179,7 @@ function TopBar() {
           </SelectContent>
         </Select>
       </label>
-      <span className="chip hidden lg:inline-flex">
+      <span className="chip hidden xl:inline-flex">
         <span className={cn("size-1.5 rounded-full", latest ? (latest.status === "OPTIMAL" ? "bg-good" : "bg-s1") : "bg-muted-foreground")} aria-hidden />
         {latest ? (
           <span>

@@ -54,7 +54,8 @@ export function BenchmarkPage() {
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Does the win hold under stress?</h2>
             <p className="text-sm text-muted-foreground">
-              Change in realized penalty vs next service, mean and 95% CI, under conditions Piggyback wasn't designed around.
+              Change in realized penalty vs next service, mean and 95% CI, under conditions Piggyback wasn't designed around. Each condition
+              runs on a 20-scenario subset (seeds 1–10, two capacity levels), so its default row differs from the 180-scenario headline.
             </p>
           </div>
           <RobustnessPlot rows={d.robustness} />
@@ -170,7 +171,7 @@ function Ingredients({ versus }: { versus: Record<string, Paired> }) {
         const v = s.mean ?? 0
         const helps = v < 0
         return (
-          <div key={i.key} className="grid grid-cols-[220px_minmax(0,1fr)_120px] items-center gap-3 text-sm">
+          <div key={i.key} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_88px] items-center gap-2 text-sm sm:grid-cols-[220px_minmax(0,1fr)_120px] sm:gap-3">
             <div>
               <div className="font-medium">{i.label}</div>
               <div className="text-xs text-muted-foreground">{i.what}</div>
