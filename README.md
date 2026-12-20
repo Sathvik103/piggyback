@@ -4,6 +4,8 @@
 
 **Recovers stranded parcels onto trucks that are already running and have spare room, planned on how late trucks are really running.**
 
+**[Try the live demo](https://piggyback-4hj1.onrender.com/app/)**: no account needed, press *Try the demo* and you get a private copy of the scenario for 2 hours. It runs on Render's free plan, so the first visit after a quiet spell takes about a minute to wake up.
+
 When a parcel gets stuck in a line-haul network (held, mis-sorted, misrouted, or left behind by a late truck), carriers typically rebook it onto the next scheduled service, or send a dedicated truck. Piggyback:
 - **detects** stranded parcels from scan histories,
 - **plans on observed delays**, not the published timetable,
