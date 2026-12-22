@@ -11,15 +11,13 @@ services:
     autoDeployTrigger: commit   # redeploy on every push to the default branch
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: piggyback-db
-          property: connectionString
+        sync: false             # set in the dashboard: Neon's *direct* (not pooled) connection string
       - key: PIGGYBACK_DEMO_TEMPLATE
         value: demo             # built on first start (seed 42 + a CP-SAT plan)
       - key: PIGGYBACK_DEMO_HOURS
         value: "2"
       - key: PIGGYBACK_DEMO_MAX
-        value: "200"
+        value: "60"             # each guest copies the scenario; keeps Neon's free 0.5 GB safe
       - key: PIGGYBACK_DEMO_PER_IP
         value: "10"
       - key: PIGGYBACK_TRUST_PROXY
@@ -31,10 +29,5 @@ services:
       - key: PIGGYBACK_METRICS_TOKEN
         generateValue: true     # /metrics for a scraper; open to nobody else
 
-databases:
-  - name: piggyback-db
-    plan: free                  # deleted 30 days after creation; `basic-256mb` persists
-    region: singapore
-    databaseName: piggyback
-    user: piggyback
-    postgresMajorVersion: "16"  # PostGIS is enabled by the first migration
+# Database: Neon's free Postgres (no expiry, PostGIS, Singapore), not Render's, whose
+# free databases are deleted after 30 days. See docs/DEPLOY.md.

@@ -38,25 +38,23 @@ Memory is small: a worker uses about 85 MB at boot and about 105 MB with the tem
 
 ## Render (blueprint in the repo)
 
-[`render.yaml`](../render.yaml) describes the web service (built from the Dockerfile, health check on `/health`, redeployed on every push) and a managed Postgres 16 database in Singapore, the nearest region to India.
+[`render.yaml`](../render.yaml) describes the web service: built from the Dockerfile, health check on `/health`, redeployed on every push, in Singapore (the nearest Render region to India). The database lives on [Neon](https://neon.tech) instead of Render, because Render's free databases are deleted 30 days after they're created, while Neon's free plan doesn't expire. Neon supports PostGIS, has a Singapore region, and its free compute sleeps when idle and wakes in about a second on the next connection.
 
-The blueprint uses Render's **free** plans. The web service sleeps after 15 minutes without traffic, and the first visit after that waits about a minute. The free database is **deleted 30 days after it's created** (after a 14-day grace period), so the demo has to be recreated or moved to a paid plan by then. For an always-on link, change the two `plan:` lines to `starter` (web) and `basic-256mb` (database); prices are on render.com/pricing. On the free plan's fraction of a CPU, the first start takes a few minutes to build the demo scenario. The server is up meanwhile, and **Try the demo** answers "warming up" until it's ready.
+The web service is on Render's **free** plan: it sleeps after 15 minutes without traffic, and the first visit after that waits about a minute. For an always-on link, change its `plan:` to `starter` (prices on render.com/pricing). On the free plan's fraction of a CPU, the first start takes a few minutes to build the demo scenario. The server is up meanwhile, and **Try the demo** answers "warming up" until it's ready.
 
-1. In the Render dashboard: **New → Blueprint**, pick this repository, review the plans and prices it shows, and apply.
-2. Wait for the first deploy. The first start runs the migrations and builds the demo template, which takes under a minute.
-3. Open the service URL and press **Try the demo**.
+1. **Neon:** create a project in **AWS Asia Pacific (Singapore)** with Postgres 16. On its dashboard, open **Connect**, turn **Connection pooling off**, and copy the connection string (it ends in `?sslmode=require`). It has to be the direct connection: the API holds a `LISTEN` connection for live updates, which Neon's pooler doesn't support.
+2. **Render:** **New → Blueprint**, pick this repository, review the plan it shows, and apply. When it asks for `DATABASE_URL`, paste the Neon string. On an existing service, set it under the service's **Environment** tab instead.
+3. Wait for the deploy. The first start runs the migrations (including `CREATE EXTENSION postgis`) and builds the demo template.
+4. Open the service URL and press **Try the demo**.
+
+Each guest copies the template's rows, so `PIGGYBACK_DEMO_MAX` is 60 in the blueprint, to stay well inside Neon's free 0.5 GB of storage. The template alone is about 20 MB.
 
 Smoke test from anywhere:
 
-```bash
-curl -s https://<your-service>.onrender.com/health
-```
+Open these in a browser (Render's bot protection may challenge `curl`):
 
-```bash
-curl -s https://<your-service>.onrender.com/auth/config
-```
-
-The second one should say `"demo": true`.
+- `https://<your-service>.onrender.com/health`
+- `https://<your-service>.onrender.com/auth/config`, which should say `"demo": true`.
 
 ## Any other Docker host
 
