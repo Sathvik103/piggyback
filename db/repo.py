@@ -12,6 +12,7 @@ import os
 import secrets
 from collections import defaultdict
 from dataclasses import asdict, fields
+from urllib.parse import urlsplit, urlunsplit
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -25,11 +26,28 @@ from simulator.models import Scenario, TripDelay, TruthRecord, column_names
 
 from .passwords import hash_password, verify_dummy, verify_password
 
-# Neon sets DATABASE_URL to its pooler and DATABASE_URL_UNPOOLED to the direct endpoint.
-# The API holds a LISTEN connection for live updates, which a transaction pooler drops,
-# so the direct one wins when both are present.
-DEFAULT_URL = (os.environ.get("DATABASE_URL_UNPOOLED") or os.environ.get("DATABASE_URL")
-               or "postgresql://piggyback:piggyback@localhost:5433/piggyback")
+
+def direct_url(url: str) -> str:
+    """Neon's pooled endpoint with the pooler taken out.
+
+    The API holds a LISTEN connection for live updates. Neon's pooler (PgBouncer in
+    transaction mode) accepts the LISTEN and then drops it, so notifications never
+    arrive and nothing reports an error. The direct endpoint is the same host without
+    "-pooler" in its first label; any other URL is returned unchanged.
+    """
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    first, _, rest = host.partition(".")
+    if not (first.endswith("-pooler") and rest.endswith("neon.tech")):
+        return url
+    userinfo, at, hostport = parts.netloc.rpartition("@")   # touch the host, never the password
+    hostport = hostport.replace(first, first.removesuffix("-pooler"), 1)
+    return urlunsplit(parts._replace(netloc=f"{userinfo}{at}{hostport}"))
+
+
+# Neon also sets DATABASE_URL_UNPOOLED to the direct endpoint; it wins when present.
+DEFAULT_URL = direct_url(os.environ.get("DATABASE_URL_UNPOOLED") or os.environ.get("DATABASE_URL")
+                         or "postgresql://piggyback:piggyback@localhost:5433/piggyback")
 
 ACCEPT, DISMISS, REVOKE = "ACCEPT", "DISMISS", "REVOKE"
 ROLES = ("operator", "viewer")   # accounts an administrator creates; guests come from demo sandboxes
