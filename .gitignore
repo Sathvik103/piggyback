@@ -7,3 +7,9 @@ api/static/
 
 # Node
 node_modules/
+
+# Local secrets (neon deploy writes credentials here)
+.env
+.env.*
+!.env.example
+.neon

@@ -48,6 +48,25 @@
       "url": "http://localhost:8001"
     },
     {
+      "name": "api-neon",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "api.app:create_app",
+        "--factory",
+        "--port",
+        "8004",
+        "--env-file",
+        ".env.local"
+      ],
+      "env": {
+        "PIGGYBACK_DEMO_TEMPLATE": "demo"
+      },
+      "port": 8004,
+      "url": "http://localhost:8004"
+    },
+    {
       "name": "api-demo",
       "runtimeExecutable": "python",
       "runtimeArgs": [

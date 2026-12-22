@@ -25,7 +25,11 @@ from simulator.models import Scenario, TripDelay, TruthRecord, column_names
 
 from .passwords import hash_password, verify_dummy, verify_password
 
-DEFAULT_URL = os.environ.get("DATABASE_URL", "postgresql://piggyback:piggyback@localhost:5433/piggyback")
+# Neon sets DATABASE_URL to its pooler and DATABASE_URL_UNPOOLED to the direct endpoint.
+# The API holds a LISTEN connection for live updates, which a transaction pooler drops,
+# so the direct one wins when both are present.
+DEFAULT_URL = (os.environ.get("DATABASE_URL_UNPOOLED") or os.environ.get("DATABASE_URL")
+               or "postgresql://piggyback:piggyback@localhost:5433/piggyback")
 
 ACCEPT, DISMISS, REVOKE = "ACCEPT", "DISMISS", "REVOKE"
 ROLES = ("operator", "viewer")   # accounts an administrator creates; guests come from demo sandboxes
