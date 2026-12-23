@@ -232,6 +232,15 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
                           "properties": {"kind": "lane", **asdict(l)}})
         return {"type": "FeatureCollection", "features": feats}
 
+    @app.get("/scenarios/{sid}/motion")
+    def motion(sid: str, window_h: float = Query(72.0, gt=0.0, le=144.0)):
+        """Every leg on the road from now until the window ends, at the times the planner
+        expects (timetable + observed delays + known disruptions). Drives the 3D view."""
+        net = store().network(sid)
+        legs = [[e.leg_id, e.trip_id, e.from_hub, e.to_hub, e.dep, e.arr]
+                for e in net.legs if e.arr > net.now and e.dep < net.now + window_h]
+        return {"now_h": net.now, "window_h": window_h, "legs": legs}
+
     @app.get("/scenarios/{sid}/disruptions")
     def disruptions(sid: str):
         return [asdict(d) for d in store().view(sid).disruptions]

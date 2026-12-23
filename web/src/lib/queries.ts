@@ -7,6 +7,7 @@ export const keys = {
   scenarios: ["scenarios"] as const,
   scenario: (sid: string) => ["scenario", sid] as const,
   network: (sid: string) => ["network", sid] as const,
+  motion: (sid: string) => ["motion", sid] as const,
   disruptions: (sid: string) => ["disruptions", sid] as const,
   detections: (sid: string, grace: number) => ["detections", sid, grace] as const,
   shipment: (sid: string, id: string, grace: number) => ["shipment", sid, id, grace] as const,
@@ -27,6 +28,9 @@ export const useScenarioSummary = (sid: string | null) =>
 
 export const useNetwork = (sid: string | null) =>
   useQuery({ queryKey: keys.network(sid ?? ""), queryFn: () => api.network(sid!), enabled: on(sid), staleTime: Infinity })
+
+export const useMotion = (sid: string | null, enabled: boolean) =>
+  useQuery({ queryKey: keys.motion(sid ?? ""), queryFn: () => api.motion(sid!), enabled: enabled && on(sid), staleTime: Infinity })
 
 export const useDisruptions = (sid: string | null) =>
   useQuery({ queryKey: keys.disruptions(sid ?? ""), queryFn: () => api.disruptions(sid!), enabled: on(sid), staleTime: Infinity })
