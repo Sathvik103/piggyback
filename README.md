@@ -210,6 +210,7 @@ Below the limit no request failed and every live update reached every browser wi
 
 - **Queue** (home): flagged parcels sorted by how soon they're due, filterable by priority and kind, split into open, watching (at risk) and decided. The recovery card shows what happened with the detector's evidence and recent scans, the plan's recommendation and live alternatives (arrival against the deadline, cost, how full the fullest truck gets), and a one-line reason. Operators **accept**, **pick an alternative**, or **dismiss** a false alarm; if another operator took the space first, the card refreshes its options. Keyboard: J/K move, A accept, D dismiss, 1–9 pick an option.
 - **Network:** India with its states and neighbours, lanes drawn as curves, hubs sized by parcels needing a decision, and the latest plan's piggyback hops with traffic flowing in the direction of travel (still under reduced motion, or on devices too slow to draw it smoothly). Clicking a hub lists its next 24 h of departures with free capacity.
+- **Network in 3D:** the same plan as a tabletop model you can turn, played over time. Every box is one parcel: stacked where it waits, on the bed of the truck it rides, then piled where it arrives, at the times the planner expects. Follow a parcel to chase its truck, or watch a 40-second story built from the plan's own numbers. three.js loads only when the view is opened (about 164 KB gzipped), and devices without WebGL stay on the map.
 - **Plans:** run CP-SAT, greedy or do-nothing; browse saved plans and the decision log. A dashed "lab only" panel replays a plan against the ground truth.
 - **Replay:** a whole simulated shift worked hour by hour by Piggyback and by next-service rebooking, side by side, on a time slider (1×, 3×, 6×). The map shows recoveries in flight, dedicated trucks, closures and lane delays; the day's result is set against all 20 days of the shift benchmark. Lab only, since the simulator's truth decides which bookings break.
 - **Benchmark:** the headline with its confidence interval, the stress plot, where the gain comes from, and the method.
@@ -226,6 +227,7 @@ FastAPI backed by Postgres, the system of record for scenarios, plans and decisi
 |---|---|
 | `GET /scenarios`, `POST /scenarios` | List scenarios, or generate one from a seed and the benchmark knobs |
 | `GET /scenarios/{id}`, `/network`, `/disruptions` | Summary, hubs and lanes as GeoJSON, known disruptions |
+| `GET /scenarios/{id}/motion` | Every leg on the road in the next `window_h` hours, at the times the planner expects (drives the 3D view) |
 | `GET /scenarios/{id}/detections` | Flags, filterable by `kind`, `hub` and `priority`, with `grace_h`, paging and counts |
 | `GET /scenarios/{id}/shipments/{sid}` | A shipment's booking, visible scans, detection and plan choices |
 | `GET /scenarios/{id}/shipments/{sid}/options` | Live, risk-priced recovery options against capacity still free |

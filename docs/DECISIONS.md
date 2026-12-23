@@ -245,6 +245,14 @@ The console's **Replay** page (`GET /lab/shift`) plays one of these shifts for P
 
 **Warm start tried and dropped.** Hinting the greedy plan to CP-SAT seemed obvious: it guarantees the search starts from greedy's quality. Measured on the same instances, it was neutral up to 20,000 shipments and anchored the search badly at 40,000, where the plan was 11.5% worse than a cold start and the provable gap grew to 14.5%. The shipped solver starts cold and keeps a greedy safety net instead: if a time-limited run ends worse than greedy, it returns greedy's plan (status `FEASIBLE_GREEDY`). On these instances the net never triggered.
 
+## The 3D view
+
+- **It shows the plan, not an animation of one.** Positions come from the plan's legs at the planner's own effective times (`GET /scenarios/{id}/motion`: timetable, observed delays and known disruptions). It reads no ground truth, so it can be wrong in the same way the plan can. The Replay page remains the place to see what really happened.
+- **Decoration is labelled as such in the code.** Woods, towns and mountains carry no data. Boxes, trucks and hubs do.
+- **Same land as the map.** India is extruded from `public/basemap/india.json`, so its boundaries match the official map here too.
+- **The map stays the default.** It is lighter, and its hubs are real buttons for keyboards and screen readers. three.js is a separate chunk, fetched on first use. Without WebGL the toggle is replaced by a note.
+- **Rendering stops when nothing changes:** paused, off-screen or in a background tab it draws no frames. Reduced motion turns off the camera drift.
+
 ## Calibration assumptions (not real-world data)
 
 - Road distances and drive times between the 25 hubs are real: an OSRM table request over OpenStreetMap (car profile), committed as `simulator/data/road_matrix.json` and refreshed with `python scripts/fetch_road_matrix.py`. Real roads are 1.07–1.46× the great-circle distance (mean 1.22, against the 1.3 assumed before).
