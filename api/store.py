@@ -10,23 +10,28 @@ from __future__ import annotations
 
 import re
 import threading
+from collections import OrderedDict
 from dataclasses import asdict, dataclass, replace
 
-from db import CapacityConflict, Repo
+from db import CapacityConflict, OutageConflict, Repo, TruckOffRoad
 from db.repo import ACCEPT, DISMISS, REVOKE, option_from_json
 from detection import Detection, DetectorConfig, OperatorView, detect
 from detection.detector import KIND_AT_RISK
 from detection.view import scans_by_shipment
 from recovery import SOLVERS, Network, OptionsConfig, Plan, RecoveryOption
 from recovery.options import MODE_NONE
+from recovery.outages import TruckOutage, stopped_legs, stopped_trips, with_outages
 from recovery.risk import DelayModel, plan_options
 from simulator import generate_scenario
-from simulator.models import TruthRecord
+from simulator.models import SCAN_DELIVERED, SCAN_LOADED, TripLeg, TruthRecord
+from simulator.trucks import Truck
 
 SCENARIO_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 PLAN_ID = re.compile(r"^p([0-9]{1,6})$")
 
-__all__ = ["ScenarioStore", "NotFound", "Conflict", "Invalid", "CapacityConflict", "SCENARIO_ID"]
+MAX_WORLDS = 32  # scenarios with trucks off the road kept in memory (each a few MB)
+
+__all__ = ["ScenarioStore", "NotFound", "Conflict", "Invalid", "CapacityConflict", "TruckOffRoad", "SCENARIO_ID"]
 
 
 class NotFound(KeyError):
@@ -56,6 +61,24 @@ class RouteContext:
     dest: dict[str, str]
     totals: dict[str, tuple[float, float]]
     free: dict[str, tuple[float, float]]
+    stopped: dict[str, str]     # leg_id -> number plate, for legs whose truck is off the road
+
+
+@dataclass(frozen=True)
+class World:
+    """A scenario as it stands with some trucks off the road: what the planner may use."""
+    outages: tuple[TruckOutage, ...]
+    view: OperatorView
+    network: Network            # with the transfer buffer
+    tight: Network              # without it
+    stopped: dict[str, TruckOutage]   # leg_id -> the outage that stops it
+
+
+@dataclass(frozen=True)
+class Fleet:
+    trucks: dict[str, Truck]
+    truck_of: dict[str, str]          # trip_id -> truck_id
+    trips: dict[str, list[list[TripLeg]]]   # truck_id -> its trips' legs, in time order
 
 
 @dataclass(frozen=True)
@@ -79,6 +102,8 @@ class ScenarioStore:
         self._static: dict[str, Static] = {}
         self._detection_index: dict[tuple[str, float], dict[str, Detection]] = {}
         self._detection_dicts: dict[tuple[str, float], list[dict]] = {}
+        self._fleet: dict[str, Fleet] = {}
+        self._worlds: OrderedDict[str, World] = OrderedDict()  # scenarios with trucks off the road
         self._base: dict[str, str] = {}  # demo sandbox -> its template (same world, own decisions)
 
     # ------------------------------------------------------------------ scenarios
@@ -158,7 +183,7 @@ class ScenarioStore:
         st = self.static(sid)
         if free is None:
             free = self.free_capacity(sid, free_for)
-        return RouteContext(st.legs, st.dest, st.totals, free)
+        return RouteContext(st.legs, st.dest, st.totals, free, self.stopped_plates(sid))
 
     def network(self, sid: str) -> Network:
         sid = self.base(sid)
@@ -179,9 +204,118 @@ class ScenarioStore:
     def priced_options(self, sid: str, dets: list[Detection],
                        capacity: dict[str, tuple[float, float]]) -> dict[str, list[RecoveryOption]]:
         """Piggyback's options, priced by expected penalty (recovery/risk.py)."""
-        tight, model = self.risk_inputs(sid)
-        return plan_options(self.view(sid), dets, OptionsConfig(), capacity=capacity, tight=tight,
-                            buffered=self.network(sid), model=model)
+        w = self.world(sid)
+        return plan_options(w.view, dets, OptionsConfig(), capacity=capacity, tight=w.tight,
+                            buffered=w.network, model=self.risk_inputs(sid)[1])
+
+    # ------------------------------------------------------------------ trucks
+
+    def fleet(self, sid: str) -> Fleet:
+        """Trucks and the trips each one runs. Part of the timetable, so it never changes."""
+        sid = self.base(sid)
+        view = self.view(sid)
+        with self._lock:
+            if sid not in self._fleet:
+                truck_of = self.repo.trip_trucks(sid)
+                legs: dict[str, list[TripLeg]] = {}
+                for l in sorted(view.legs, key=lambda l: (l.trip_id, l.seq)):
+                    legs.setdefault(l.trip_id, []).append(l)
+                trips: dict[str, list[list[TripLeg]]] = {}
+                for t in sorted(view.trips, key=lambda t: (t.departure_h, t.trip_id)):
+                    if t.trip_id in truck_of:
+                        trips.setdefault(truck_of[t.trip_id], []).append(legs[t.trip_id])
+                self._fleet[sid] = Fleet({t.truck_id: t for t in self.repo.trucks(sid)}, truck_of, trips)
+            return self._fleet[sid]
+
+    def world(self, sid: str, outages: tuple[TruckOutage, ...] | None = None) -> World:
+        """The scenario with its trucks off the road taken out of the timetable. Outages belong
+        to the scenario itself, never to a sandbox's template, and are read fresh each time:
+        another operator, or another API process, may have just added one."""
+        if outages is None:
+            outages = self.repo.outages(sid)
+        view, net, tight = self.view(sid), self.network(sid), self.risk_inputs(sid)[0]
+        if not outages:
+            return World((), view, net, tight, {})
+        with self._lock:
+            w = self._worlds.get(sid)
+            if w is None or w.outages != outages:
+                trips = stopped_trips(net, self.fleet(sid).truck_of, outages)
+                now = with_outages(view, trips)
+                w = World(outages, now, Network(now), Network(now, transfer_buffer_h=0.0),
+                          {leg: trips[e.trip_id] for leg, e in stopped_legs(net, trips).items()})
+                self._worlds[sid] = w
+                while len(self._worlds) > MAX_WORLDS:
+                    self._worlds.popitem(last=False)
+            self._worlds.move_to_end(sid)
+            return w
+
+    def stopped_plates(self, sid: str, outages: tuple[TruckOutage, ...] | None = None) -> dict[str, str]:
+        """leg_id -> number plate, for every leg whose truck is off the road."""
+        stopped = self.world(sid, outages).stopped
+        if not stopped:
+            return {}
+        trucks = self.fleet(sid).trucks
+        return {leg: trucks[o.truck_id].plate for leg, o in stopped.items()}
+
+    def truck(self, sid: str, truck_id: str) -> Truck:
+        self.check(sid)
+        t = self.fleet(sid).trucks.get(truck_id)
+        if t is None:
+            raise NotFound(truck_id)
+        return t
+
+    def affected(self, sid: str, grace_h: float) -> dict[int, list[dict]]:
+        """Parcels each outage leaves without a ride, by outage_id: those booked on a leg that
+        won't run, and those an accepted recovery put on one. A parcel counts once, at the first
+        leg it loses. An accepted recovery replaces the original booking."""
+        w = self.world(sid)
+        if not w.stopped:
+            return {}
+        st = self.static(sid)
+        decided = self.decisions(sid)
+        flagged = {d.shipment_id: d.kind for d in self.detections(sid, grace_h)}
+        out: dict[int, list[dict]] = {}
+        for s in st.ships.values():
+            scans = st.scans.get(s.shipment_id)
+            last = scans[-1] if scans else None
+            if last and last.event_type == SCAN_DELIVERED:
+                continue
+            d = decided.get(s.shipment_id)
+            recovery = d is not None and d["action"] == ACCEPT
+            legs = d["option"]["legs"] if recovery else s.planned_legs.split(";")
+            lost = next((l for l in legs if l in w.stopped), None)
+            if lost is None:
+                continue
+            leg = st.legs[lost]
+            on_board = not recovery and last is not None and last.event_type == SCAN_LOADED \
+                and st.legs[last.leg_id].trip_id == leg.trip_id
+            out.setdefault(w.stopped[lost].outage_id, []).append({
+                "shipment_id": s.shipment_id, "priority": s.priority, "deadline_h": s.deadline_h,
+                "dest_hub": s.dest_hub, "booked_by": "RECOVERY" if recovery else "BOOKING",
+                "leg_id": lost, "trip_id": leg.trip_id, "from_hub": leg.from_hub, "to_hub": leg.to_hub,
+                "departure_h": leg.departure_h, "on_board": on_board,
+                "flagged": flagged.get(s.shipment_id) if d is None else None})
+        for rows in out.values():
+            rows.sort(key=lambda r: (r["deadline_h"], r["shipment_id"]))
+        return out
+
+    def take_off_road(self, sid: str, truck_id: str, from_h: float, until_h: float, reason: str,
+                      reported_by: str) -> TruckOutage:
+        self.truck(sid, truck_id)
+        now = self.view(sid).now
+        if from_h < now:
+            raise Invalid("an outage can't start in the past; use the time now")
+        if until_h <= from_h:
+            raise Invalid("the truck must come back after it goes off the road")
+        try:
+            return self.repo.add_outage(sid, truck_id, from_h, until_h, reason, reported_by)
+        except OutageConflict as e:
+            raise Conflict(str(e)) from None
+
+    def back_on_road(self, sid: str, truck_id: str, outage_id: int, ended_by: str) -> None:
+        self.truck(sid, truck_id)
+        if not self.repo.end_outage(sid, truck_id, outage_id, ended_by):
+            raise NotFound(f"no outage {outage_id} in force for {truck_id}")
 
     def detections(self, sid: str, grace_h: float) -> list[Detection]:
         sid = self.base(sid)
@@ -294,8 +428,15 @@ class ScenarioStore:
                 raise Invalid("accepting 'leave it' is not a recovery; DISMISS the flag instead")
         elif plan_id is not None or option_id is not None:
             raise Invalid(f"{action} takes no plan_id or option_id")
+
+        self.fleet(sid)  # cached before the transaction opens, so it needs no second connection
+
+        def off_road(outages: tuple[TruckOutage, ...]) -> list[str]:
+            stopped = self.stopped_plates(sid, outages)
+            return sorted({stopped[l] for l in option.legs if l in stopped})
+
         try:
-            return self.repo.decide(sid, shipment_id, action, option, n, note, decided_by)
+            return self.repo.decide(sid, shipment_id, action, option, n, note, decided_by, off_road=off_road)
         except LookupError as e:
             raise Conflict(str(e)) from None
 

@@ -183,7 +183,10 @@ function PlanDetail({ planId }: { planId: string }) {
                 <TableRow key={c.shipment_id}>
                   <TableCell className="font-medium">{c.shipment_id}</TableCell>
                   <TableCell>{MODE_LABEL[c.mode]}</TableCell>
-                  <TableCell className="text-muted-foreground">{c.route.join(" → ")}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {c.route.join(" → ")}
+                    {c.off_road.length > 0 && <span className="block text-xs text-critical">{c.off_road.join(", ")} is off the road</span>}
+                  </TableCell>
                   <TableCell className="tabular-nums">{c.delivered_h != null ? shortTime(summary.data.start_at, c.delivered_h, summary.data.now_h) : "—"}</TableCell>
                   <TableCell className={cn("text-right tabular-nums", c.lateness_h > 0.01 && "text-warn")}>{c.mode === "NONE" ? "—" : c.lateness_h > 0.01 ? hoursText(c.lateness_h) : "on time"}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.cost_inr ? inr(c.cost_inr) : "—"}</TableCell>

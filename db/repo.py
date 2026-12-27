@@ -11,6 +11,7 @@ import hashlib
 import os
 import secrets
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import asdict, fields
 from urllib.parse import urlsplit, urlunsplit
 
@@ -21,8 +22,10 @@ from psycopg_pool import ConnectionPool
 from detection.view import OperatorView
 from recovery.optimizer import Plan
 from recovery.options import RecoveryOption
+from recovery.outages import TruckOutage
 from simulator.export import TABLES, TRUTH_TABLES, summary
-from simulator.models import Scenario, TripDelay, TruthRecord, column_names
+from simulator.models import Corridor, Hub, Scenario, Trip, TripDelay, TruthRecord, column_names
+from simulator.trucks import Truck, assign_trucks
 
 from .passwords import hash_password, verify_dummy, verify_password
 
@@ -53,7 +56,8 @@ ACCEPT, DISMISS, REVOKE = "ACCEPT", "DISMISS", "REVOKE"
 ROLES = ("operator", "viewer")   # accounts an administrator creates; guests come from demo sandboxes
 # What a demo sandbox copies from its template: what its own plans and decisions refer to
 # (decisions lock trip legs and point at shipments). Everything else is read from the template.
-SANDBOX_TABLES = ("hubs", "lanes", "corridors", "trips", "trip_legs", "shipments", "plans", "plan_choices")
+SANDBOX_TABLES = ("hubs", "lanes", "corridors", "trips", "trip_legs", "trucks", "trip_trucks", "shipments", "plans",
+                  "plan_choices")
 SESSION_HOURS = 12
 _OPTION_COLS = [f.name for f in fields(RecoveryOption)]
 
@@ -64,6 +68,18 @@ class CapacityConflict(Exception):
     def __init__(self, legs: list[str]):
         super().__init__(f"not enough spare capacity on {', '.join(legs)}")
         self.legs = legs
+
+
+class TruckOffRoad(Exception):
+    """This option rides a truck that has been taken off the road."""
+
+    def __init__(self, plates: list[str]):
+        super().__init__(f"{', '.join(plates)} is off the road; pick another option")
+        self.plates = plates
+
+
+class OutageConflict(Exception):
+    """The truck is already off the road during that time."""
 
 
 class Repo:
@@ -112,6 +128,7 @@ class Repo:
                             FROM hubs f, hubs t
                             WHERE l.scenario_id = %s AND f.scenario_id = l.scenario_id AND t.scenario_id = l.scenario_id
                               AND f.hub_id = l.from_hub AND t.hub_id = l.to_hub""", (sid,))
+            self._insert_trucks(conn, sid, sc.hubs, sc.corridors, sc.trips)
         return s
 
     def delete_scenario(self, sid: str) -> bool:
@@ -143,6 +160,85 @@ class Repo:
             delays = {r[0]: TripDelay(*r) for r in conn.execute(
                 f"SELECT {', '.join(dcols)} FROM sim_trip_delays WHERE scenario_id = %s", (sid,))}
         return truth, delays
+
+    # ------------------------------------------------------------------ trucks
+
+    def _insert_trucks(self, conn, sid: str, hubs: list[Hub], corridors: list[Corridor], trips: list[Trip]) -> None:
+        trucks, by_trip = assign_trucks(hubs, corridors, trips)
+        cols = [f.name for f in fields(Truck)]
+        with conn.cursor() as cur:
+            with cur.copy(f"COPY trucks (scenario_id, {', '.join(cols)}) FROM STDIN") as cp:
+                for t in trucks:
+                    cp.write_row([sid, *(getattr(t, c) for c in cols)])
+            with cur.copy("COPY trip_trucks (scenario_id, trip_id, truck_id) FROM STDIN") as cp:
+                for trip_id, truck_id in by_trip.items():
+                    cp.write_row([sid, trip_id, truck_id])
+
+    def backfill_trucks(self) -> int:
+        """Give scenarios saved before migration 008 their trucks. Safe to run at every start
+        and from several processes at once; returns how many scenarios it filled in."""
+        missing = ("SELECT s.scenario_id FROM scenarios s "
+                   "WHERE NOT EXISTS (SELECT 1 FROM trucks t WHERE t.scenario_id = s.scenario_id) "
+                   "AND NOT EXISTS (SELECT 1 FROM demo_sandboxes b WHERE b.scenario_id = s.scenario_id "
+                   "AND b.expires_at <= now()) ORDER BY 1")
+        with self.pool.connection() as conn:
+            todo = [r[0] for r in conn.execute(missing)]
+        n = 0
+        for sid in todo:
+            with self.pool.connection() as conn, conn.transaction():
+                conn.execute("SELECT pg_advisory_xact_lock(hashtext('trucks:' || %s))", (sid,))
+                if conn.execute("SELECT 1 FROM trucks WHERE scenario_id = %s LIMIT 1", (sid,)).fetchone():
+                    continue  # another process got here first
+                data = []
+                for table, cls in (("hubs", Hub), ("corridors", Corridor), ("trips", Trip)):
+                    rows = conn.execute(f"SELECT {', '.join(column_names(cls))} FROM {table} WHERE scenario_id = %s",
+                                        (sid,)).fetchall()
+                    data.append([cls(*r) for r in rows])
+                self._insert_trucks(conn, sid, *data)
+                n += 1
+        return n
+
+    def trucks(self, sid: str) -> list[Truck]:
+        with self.pool.connection() as conn:
+            return [Truck(*r) for r in conn.execute(
+                f"SELECT {', '.join(f.name for f in fields(Truck))} FROM trucks WHERE scenario_id = %s "
+                "ORDER BY truck_id", (sid,))]
+
+    def trip_trucks(self, sid: str) -> dict[str, str]:
+        """trip_id -> truck_id."""
+        with self.pool.connection() as conn:
+            return dict(conn.execute("SELECT trip_id, truck_id FROM trip_trucks WHERE scenario_id = %s",
+                                     (sid,)).fetchall())
+
+    def outages(self, sid: str) -> tuple[TruckOutage, ...]:
+        """Outages in force (not ended early), oldest first."""
+        with self.pool.connection() as conn:
+            return _outages(conn, sid)
+
+    def add_outage(self, sid: str, truck_id: str, from_h: float, until_h: float, reason: str,
+                   reported_by: str) -> TruckOutage:
+        with self.pool.connection() as conn, conn.transaction():
+            # Alone with this scenario's trucks: no accept can slip in between (see `decide`).
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext('trucks:' || %s))", (sid,))
+            if conn.execute("SELECT 1 FROM trucks WHERE scenario_id = %s AND truck_id = %s",
+                            (sid, truck_id)).fetchone() is None:
+                raise LookupError(truck_id)
+            if any(o.truck_id == truck_id and o.from_h < until_h and from_h < o.until_h for o in _outages(conn, sid)):
+                raise OutageConflict("this truck is already off the road during that time")
+            row = conn.execute(
+                "INSERT INTO truck_outages (scenario_id, truck_id, from_h, until_h, reason, reported_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING outage_id, reported_at",
+                (sid, truck_id, from_h, until_h, reason, reported_by)).fetchone()
+        return TruckOutage(row[0], truck_id, from_h, until_h, reason, reported_by, row[1].isoformat())
+
+    def end_outage(self, sid: str, truck_id: str, outage_id: int, ended_by: str) -> bool:
+        """Put the truck back on the road. False if there is no such outage in force."""
+        with self.pool.connection() as conn, conn.transaction():
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext('trucks:' || %s))", (sid,))
+            return conn.execute(
+                "UPDATE truck_outages SET ended_at = now(), ended_by = %s "
+                "WHERE scenario_id = %s AND truck_id = %s AND outage_id = %s AND ended_at IS NULL",
+                (ended_by, sid, truck_id, outage_id)).rowcount > 0
 
     # ------------------------------------------------------------------ capacity
 
@@ -350,7 +446,10 @@ class Repo:
     # ------------------------------------------------------------------ decisions
 
     def decide(self, sid: str, shipment_id: str, action: str, option: RecoveryOption | None = None,
-               plan_no: int | None = None, note: str = "", decided_by: str = "operator") -> dict:
+               plan_no: int | None = None, note: str = "", decided_by: str = "operator",
+               off_road: Callable[[tuple[TruckOutage, ...]], list[str]] | None = None) -> dict:
+        """`off_road`: given the outages in force, the number plates that stop this option from
+        running. Asked inside the transaction, so an accept and an outage can't cross."""
         if (action == ACCEPT) != (option is not None):
             raise ValueError("ACCEPT needs an option; DISMISS and REVOKE take none")
         with self.pool.connection() as conn, conn.transaction():
@@ -361,6 +460,12 @@ class Repo:
                 (sid, shipment_id)).fetchone()
             if action == REVOKE and (current is None or current[0] == REVOKE):
                 raise LookupError(f"{shipment_id} has no decision in force to revoke")
+            if option is not None and option.legs and off_road is not None:
+                # Shared: accepts don't wait for each other here, only for an outage being recorded.
+                conn.execute("SELECT pg_advisory_xact_lock_shared(hashtext('trucks:' || %s))", (sid,))
+                plates = off_road(_outages(conn, sid))
+                if plates:
+                    raise TruckOffRoad(plates)
             if option is not None and option.capacity_legs:
                 legs = sorted(set(option.capacity_legs))
                 # Lock the legs (in a fixed order, so concurrent approvals can't deadlock).
@@ -412,6 +517,12 @@ class Repo:
         for r in rows:
             r["decided_at"] = r["decided_at"].isoformat()
         return rows
+
+
+def _outages(conn, sid: str) -> tuple[TruckOutage, ...]:
+    return tuple(TruckOutage(*r[:-1], r[-1].isoformat()) for r in conn.execute(
+        "SELECT outage_id, truck_id, from_h, until_h, reason, reported_by, reported_at FROM truck_outages "
+        "WHERE scenario_id = %s AND ended_at IS NULL ORDER BY outage_id", (sid,)))
 
 
 def _token_hash(token: str) -> bytes:

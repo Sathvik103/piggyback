@@ -6,6 +6,7 @@ import { currentShipment, expect, revoke, test } from "./fixtures"
 const PAGES = [
   { tab: "Queue", path: "/app/", ready: "Needs a decision" },
   { tab: "Network", path: "/app/#/network", ready: "Known disruptions" },
+  { tab: "Trucks", path: "/app/#/trucks", ready: "Leaves" },
   { tab: "Plans", path: "/app/#/plans", ready: "Run a plan" },
   { tab: "Benchmark", path: "/app/#/benchmark", ready: "Does the win hold under stress?" },
   { tab: "Replay", path: "/app/#/replay", ready: "End of shift" },

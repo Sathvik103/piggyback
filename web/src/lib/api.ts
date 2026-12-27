@@ -65,6 +65,8 @@ export interface RecoveryOption {
   note: string
   route: string[]
   load_after_pct: number | null
+  /** Number plates of its trucks that have since gone off the road; it can't be accepted while there are any. */
+  off_road: string[]
 }
 
 export interface PlanSummary {
@@ -94,6 +96,8 @@ export interface Decision {
   note: string
   decided_by: string
   decided_at: string
+  /** An accepted recovery whose truck has since gone off the road (shipment detail only). */
+  off_road?: string[]
 }
 
 export interface Leg {
@@ -146,6 +150,42 @@ export interface Hub {
   lat: number
   lon: number
   sort_capacity_per_h: number
+}
+
+export interface TruckRow {
+  truck_id: string
+  plate: string
+  vehicle_type: string
+  home_hub: string
+  trips_ahead: number
+  next_departure_h: number | null
+  outages: { outage_id: number; from_h: number; until_h: number; reason: string; parcels: number }[]
+}
+
+export interface AffectedParcel {
+  shipment_id: string
+  priority: Priority
+  deadline_h: number
+  dest_hub: string
+  booked_by: "BOOKING" | "RECOVERY"
+  leg_id: string
+  trip_id: string
+  from_hub: string
+  to_hub: string
+  departure_h: number
+  on_board: boolean
+  flagged: string | null
+}
+
+export interface TruckDetail {
+  truck_id: string
+  plate: string
+  vehicle_type: string
+  home_hub: string
+  now_h: number
+  trips: { trip_id: string; route: string[]; departure_h: number; arrival_h: number; status: "DONE" | "RUNNING" | "PLANNED" | "STOPPED" | "CUT_SHORT"; outage_id: number | null }[]
+  outages: { outage_id: number; from_h: number; until_h: number; reason: string; reported_by: string; reported_at: string
+    trips_stopped: number; parcels: AffectedParcel[] }[]
 }
 
 export interface Disruption {
@@ -328,6 +368,13 @@ export const api = {
     request<ScenarioSummary>("/scenarios", { method: "POST", body: JSON.stringify(body) }),
   network: (sid: string) => request<NetworkGeo>(`${sc(sid)}/network`),
   disruptions: (sid: string) => request<Disruption[]>(`${sc(sid)}/disruptions`),
+  trucks: (sid: string, grace_h: number) => request<TruckRow[]>(`${sc(sid)}/trucks${q({ grace_h })}`),
+  truck: (sid: string, id: string, grace_h: number) =>
+    request<TruckDetail>(`${sc(sid)}/trucks/${encodeURIComponent(id)}${q({ grace_h })}`),
+  takeOffRoad: (sid: string, id: string, grace_h: number, body: { from_h: number; until_h: number; reason: string }) =>
+    request<TruckDetail>(`${sc(sid)}/trucks/${encodeURIComponent(id)}/outages${q({ grace_h })}`, { method: "POST", body: JSON.stringify(body) }),
+  backOnRoad: (sid: string, id: string, grace_h: number, outageId: number) =>
+    request<TruckDetail>(`${sc(sid)}/trucks/${encodeURIComponent(id)}/outages/${outageId}/end${q({ grace_h })}`, { method: "POST" }),
   detections: (sid: string, grace_h: number) =>
     request<Detections>(`${sc(sid)}/detections${q({ grace_h, limit: 5000 })}`),
   shipment: (sid: string, id: string, grace_h: number) =>

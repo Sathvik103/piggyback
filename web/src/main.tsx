@@ -15,6 +15,7 @@ import { QueuePage } from "@/pages/QueuePage"
 
 // The queue loads first; the other pages (and MapLibre) load when visited.
 const NetworkPage = lazy(() => import("@/pages/NetworkPage").then((m) => ({ default: m.NetworkPage })))
+const TrucksPage = lazy(() => import("@/pages/TrucksPage").then((m) => ({ default: m.TrucksPage })))
 const PlansPage = lazy(() => import("@/pages/PlansPage").then((m) => ({ default: m.PlansPage })))
 const BenchmarkPage = lazy(() => import("@/pages/BenchmarkPage").then((m) => ({ default: m.BenchmarkPage })))
 const ReplayPage = lazy(() => import("@/pages/ReplayPage").then((m) => ({ default: m.ReplayPage })))
@@ -33,6 +34,7 @@ const router = createHashRouter([
     children: [
       { index: true, element: <QueuePage /> },
       { path: "network", element: page(<NetworkPage />) },
+      { path: "trucks", element: page(<TrucksPage />) },
       { path: "plans", element: page(<PlansPage />) },
       { path: "benchmark", element: page(<BenchmarkPage />) },
       { path: "replay", element: page(<ReplayPage />) },

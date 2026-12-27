@@ -230,9 +230,11 @@ FastAPI backed by Postgres, the system of record for scenarios, plans and decisi
 | `GET /scenarios/{id}/shipments/{sid}` | A shipment's booking, visible scans, detection and plan choices |
 | `GET /scenarios/{id}/shipments/{sid}/options` | Live, risk-priced recovery options against capacity still free |
 | `GET /scenarios/{id}/hubs/{hub}` | Parcels stuck at a hub, and departures with spare room |
+| `GET /scenarios/{id}/trucks[/{truck}]` | Trucks with number plates; one truck's trips, and what each outage stops: trips, and parcels left without a ride |
+| `POST /scenarios/{id}/trucks/{truck}/outages`, `POST .../outages/{n}/end` | Take a truck off the road between two times, or put it back early; 409 if it is already off then |
 | `POST /scenarios/{id}/plans`, `GET .../plans[/{plan_id}]` | Plan stranded parcels with `cpsat` / `greedy` / `none` (`include_at_risk` adds AT_RISK ones); saved plans and their choices |
-| `POST /scenarios/{id}/decisions`, `GET .../decisions` | `ACCEPT` a plan's choice or a live option, `DISMISS`, or `REVOKE`; 409 if the capacity is gone. Decisions in force. |
-| `GET /scenarios/{id}/events` | Server-sent events: `decision` and `plan` as each commits, `resync` if any may have been missed |
+| `POST /scenarios/{id}/decisions`, `GET .../decisions` | `ACCEPT` a plan's choice or a live option, `DISMISS`, or `REVOKE`; 409 if the capacity is gone or its truck is off the road. Decisions in force. |
+| `GET /scenarios/{id}/events` | Server-sent events: `decision`, `plan` and `truck` as each commits, `resync` if any may have been missed |
 | `POST /auth/login`, `/auth/logout`, `GET /auth/me` | Sign in, sign out, who is signed in |
 | `GET /auth/config`, `POST /auth/guest` | Whether demo mode is on; start a guest session in a private sandbox |
 | `GET /metrics` | Prometheus metrics (loopback or bearer token) |
