@@ -232,6 +232,18 @@ The snapshot benchmark plans once. A real control tower re-plans all shift while
 
 The console's **Replay** page (`GET /lab/shift`) plays one of these shifts for Piggyback and next service side by side, and sets the day against all 20.
 
+## Trucks off the road
+
+The timetable had trips but no vehicles, so "this truck is in the workshop until Friday" could not be said. Each trip now has a truck with a number plate, and an operator can take a truck off the road between two times.
+
+- **Assignment** (`simulator/trucks.py`) is worked out from the timetable with no random numbers, so seeded scenarios and every benchmark result stay the same. A truck takes a trip only if its type matches, it has had 4 h since its last arrival, and it is at the first hub or can drive there empty within 12 h. The 4 h and 12 h are assumptions. Seed 42 needs about 260 trucks for 647 trips.
+- **Plates are fictional.** They use district code 00 so they can't be confused with a real vehicle's.
+- **What an outage stops.** Every trip that overlaps it. Legs that finish before it starts still count; the rest of that trip doesn't run, even if the truck is back before its planned end. To the planner a stopped trip is a known breakdown, so routing did not change.
+- **Existing bookings are reported, not moved.** The outage lists parcels booked on the stopped legs and accepted recoveries riding them. Accepting a recovery on such a truck gives a 409. An accept and an outage can't cross: the outage waits for accepts in progress.
+- **Demo sandboxes** share the template's trucks but keep their own outages.
+
+Known limits: a parcel booked on a stopped trip joins the queue only once it is overdue, not when the outage is reported. A truck that missed trips is assumed to reach the start of its next one after it comes back. There is no replacement truck.
+
 ## Scaling and the solver
 
 `python -m benchmark.scaling` grows the network from 3,000 to 40,000 shipments (3 seeds each, capacity tightness 0.9, CP-SAT limit 30 s, 8 workers, one machine) and times what an operator waits for after re-planning.

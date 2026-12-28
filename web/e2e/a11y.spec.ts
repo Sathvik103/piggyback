@@ -7,6 +7,7 @@ import { expect, test } from "./fixtures"
 const PAGES = [
   { name: "queue", path: "/app/", ready: "Needs a decision" },
   { name: "network", path: "/app/#/network", ready: "Network" },
+  { name: "trucks", path: "/app/#/trucks", ready: "Leaves" },
   { name: "plans", path: "/app/#/plans", ready: "Plans" },
   { name: "benchmark", path: "/app/#/benchmark", ready: "Benchmark" },
   { name: "lab", path: "/app/#/lab", ready: "Lab" },

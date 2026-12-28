@@ -70,7 +70,8 @@ export function RecoveryCard({ detection, startAt, nowH, planId, planChoice, sel
       },
       onError: (e) => {
         if (e instanceof ApiError && e.status === 409) {
-          toast.warning("That space was just taken", { description: "Options are refreshed with what's still free. Pick again." })
+          const offRoad = Boolean((e.body as { off_road?: string[] } | null)?.off_road)
+          toast.warning(offRoad ? "That truck is off the road" : "That space was just taken", { description: "Options are refreshed with what's still free. Pick again." })
           options.refetch()
         } else toast.error("Couldn't save the decision", { description: e.message })
       },
@@ -295,6 +296,12 @@ function DecidedBanner({
           {o ? `${o.note}${o.delivered_h != null ? ` · arrives ${shortTime(startAt, o.delivered_h, nowH)}` : ""} · ` : ""}
           by {decision.decided_by}
         </div>
+        {Boolean(decision.off_road?.length) && (
+          <div className="mt-1 flex items-start gap-1.5 text-xs text-critical">
+            <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+            {decision.off_road!.join(", ")} is off the road, so this won't run. Revoke it to pick another option.
+          </div>
+        )}
       </div>
       <Button variant="outline" size="sm" onClick={onRevoke} disabled={busy}>
         <Undo2 className="size-4" aria-hidden />

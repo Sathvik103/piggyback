@@ -44,6 +44,19 @@ export function hoursText(h: number): string {
   return `${h < 10 ? h.toFixed(1).replace(/\.0$/, "") : Math.round(h)} h`
 }
 
+const inputFmt = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+
+/** The value of a `datetime-local` field, in IST: "2026-11-03T12:00" */
+export function toInputTime(startAt: string, hours: number): string {
+  const p = Object.fromEntries(inputFmt.formatToParts(clockAt(startAt, hours)).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+}
+
+/** Back to scenario hours. NaN if the field is empty or half filled in. */
+export function fromInputTime(startAt: string, value: string): number {
+  return (new Date(`${value}+05:30`).getTime() - new Date(startAt).getTime()) / 3_600_000
+}
+
 const inrFmt = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 })
 
 /** "₹1,23,456" (Indian digit grouping) */
@@ -88,6 +101,12 @@ export const MODE_LABEL: Record<string, string> = {
   DEDICATED: "Dedicated truck",
   LOCAL: "Deliver locally",
   NONE: "Leave it",
+}
+
+export const VEHICLE_LABEL: Record<string, string> = {
+  TATA407_14FT: "14 ft",
+  LCV_20FT: "20 ft",
+  MXL_32FT: "32 ft",
 }
 
 export const PRIORITY_RANK: Record<string, number> = { EXPRESS: 0, STANDARD: 1, ECONOMY: 2 }

@@ -1,4 +1,4 @@
-import { ChartColumn, Compass, FlaskConical, History, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, RefreshCw, Sun } from "lucide-react"
+import { ChartColumn, Compass, FlaskConical, History, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, RefreshCw, Sun, Truck } from "lucide-react"
 import { useTheme } from "next-themes"
 import { NavLink, Outlet, useLocation } from "react-router"
 import { toast } from "sonner"
@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils"
 const NAV = [
   { to: "/", label: "Queue", icon: Inbox, end: true },
   { to: "/network", label: "Network", icon: MapIcon },
+  { to: "/trucks", label: "Trucks", icon: Truck },
   { to: "/plans", label: "Plans", icon: ListChecks },
   { to: "/benchmark", label: "Benchmark", icon: ChartColumn },
   { to: "/replay", label: "Replay", icon: History },
@@ -83,7 +84,7 @@ function PageTransition({ children }: { children: React.ReactNode }) {
 /** Phones: the same destinations as a tab bar along the bottom edge. */
 function BottomNav() {
   return (
-    <nav aria-label="Main" className="glass-bar grid shrink-0 grid-cols-6 border-t border-border/60 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
+    <nav aria-label="Main" className="glass-bar grid shrink-0 grid-cols-7 border-t border-border/60 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
       {NAV.map(({ to, label, icon: Icon, end }) => (
         <NavLink
           key={to}
@@ -95,7 +96,7 @@ function BottomNav() {
         >
           {({ isActive }) => (
             <>
-              <span className={cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-foreground/[0.07]")}>
+              <span className={cn("flex h-7 w-11 items-center justify-center rounded-full transition-colors", isActive && "bg-foreground/[0.07]")}>
                 <Icon className="size-5" aria-hidden />
               </span>
               {label}

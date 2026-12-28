@@ -12,6 +12,8 @@ export const keys = {
   shipment: (sid: string, id: string, grace: number) => ["shipment", sid, id, grace] as const,
   options: (sid: string, id: string, grace: number) => ["options", sid, id, grace] as const,
   hub: (sid: string, hub: string, grace: number) => ["hub", sid, hub, grace] as const,
+  trucks: (sid: string, grace: number) => ["trucks", sid, grace] as const,
+  truck: (sid: string, id: string, grace: number) => ["truck", sid, id, grace] as const,
   plans: (sid: string) => ["plans", sid] as const,
   plan: (sid: string, planId: string) => ["plan", sid, planId] as const,
   decisions: (sid: string, history: boolean) => ["decisions", sid, history] as const,
@@ -63,7 +65,7 @@ export const usePlan = (sid: string | null, planId: string | null | undefined) =
     queryKey: keys.plan(sid ?? "", planId ?? ""),
     queryFn: () => api.plan(sid!, planId!),
     enabled: on(sid) && Boolean(planId),
-    staleTime: Infinity, // a saved plan never changes
+    staleTime: Infinity, // a saved plan never changes, except when a truck goes off the road (invalidateTrucks)
   })
 
 /** The most recent plan, which the queue's recommendations come from. */
@@ -80,11 +82,41 @@ export const useBenchmark = () => useQuery({ queryKey: keys.benchmark, queryFn: 
 export const useShiftReplay = (seed: number, tightness: number) =>
   useQuery({ queryKey: ["shift-replay", seed, tightness], queryFn: () => api.shiftReplay(seed, tightness), staleTime: Infinity })
 
+export const useTrucks = (sid: string | null, grace: number) =>
+  useQuery({ queryKey: keys.trucks(sid ?? "", grace), queryFn: () => api.trucks(sid!, grace), enabled: on(sid) })
+
+export const useTruck = (sid: string | null, id: string | null, grace: number) =>
+  useQuery({ queryKey: keys.truck(sid ?? "", id ?? "", grace), queryFn: () => api.truck(sid!, id!, grace), enabled: on(sid) && Boolean(id) })
+
 /** Anything that depends on decisions in force or on free capacity. */
 export function invalidateOperational(qc: ReturnType<typeof useQueryClient>, sid: string) {
-  for (const k of ["detections", "shipment", "options", "hub", "decisions"]) {
+  for (const k of ["detections", "shipment", "options", "hub", "decisions", "trucks", "truck"]) {
     qc.invalidateQueries({ queryKey: [k, sid] })
   }
+}
+
+/** A truck went off the road, or came back: free space, options and saved plans all change. */
+export function invalidateTrucks(qc: ReturnType<typeof useQueryClient>, sid: string) {
+  invalidateOperational(qc, sid)
+  for (const k of ["plan", "eval-plan"]) qc.invalidateQueries({ queryKey: [k, sid] })
+}
+
+export function useTakeOffRoad(sid: string | null, truckId: string, grace: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { from_h: number; until_h: number; reason: string }) => api.takeOffRoad(sid!, truckId, grace, v),
+    onSuccess: (t) => mine.addOutage(Math.max(...t.outages.map((o) => o.outage_id)), true),
+    onSettled: () => sid && invalidateTrucks(qc, sid),
+  })
+}
+
+export function useBackOnRoad(sid: string | null, truckId: string, grace: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (outageId: number) => api.backOnRoad(sid!, truckId, grace, outageId),
+    onSuccess: (_, outageId) => mine.addOutage(outageId, false),
+    onSettled: () => sid && invalidateTrucks(qc, sid),
+  })
 }
 
 export function useDecide(sid: string | null, grace: number) {

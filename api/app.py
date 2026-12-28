@@ -44,7 +44,16 @@ from .events import EventHub
 from .fastjson import FastRoute
 from .observability import Metrics, ObservabilityMiddleware, configure_access_log, metrics_allowed
 from .shift import ShiftReplays
-from .store import SCENARIO_ID, CapacityConflict, Conflict, Invalid, NotFound, RouteContext, ScenarioStore
+from .store import (
+    SCENARIO_ID,
+    CapacityConflict,
+    Conflict,
+    Invalid,
+    NotFound,
+    RouteContext,
+    ScenarioStore,
+    TruckOffRoad,
+)
 
 DEFAULT_GRACE_H = DetectorConfig().grace_h
 _defaults = ScenarioConfig()
@@ -86,10 +95,17 @@ class DecisionCreate(BaseModel):
     grace_h: float = Field(DEFAULT_GRACE_H, ge=0.0, le=24.0)
 
 
+class OutageCreate(BaseModel):
+    from_h: float = Field(ge=0.0, le=8760.0, description="Hours after the scenario's start; not before its now")
+    until_h: float = Field(ge=0.0, le=8760.0, description="When the truck is back on the road")
+    reason: str = Field("", max_length=200)
+
+
 def _choice(c: RecoveryOption, ctx: RouteContext) -> dict:
     """An option plus what the UI draws and shows: `route`, the hubs it passes through,
-    and `load_after_pct`, how full the fullest truck on it would be once this parcel
-    is added (None when it uses no spare capacity)."""
+    `load_after_pct`, how full the fullest truck on it would be once this parcel is added
+    (None when it uses no spare capacity), and `off_road`, the number plates of its trucks
+    that have since been taken off the road (it can't be accepted while there are any)."""
     if c.legs:
         route = [c.from_hub] + [ctx.legs[l].to_hub for l in c.legs]
     elif c.mode == "DEDICATED":
@@ -101,7 +117,8 @@ def _choice(c: RecoveryOption, ctx: RouteContext) -> dict:
         cap_kg, cap_m3 = ctx.totals[leg]
         free_kg, free_m3 = ctx.free[leg]
         loads.append(max((cap_kg - free_kg + c.weight_kg) / cap_kg, (cap_m3 - free_m3 + c.volume_m3) / cap_m3))
-    return {**asdict(c), "route": route, "load_after_pct": round(100 * max(loads), 1) if loads else None}
+    return {**asdict(c), "route": route, "load_after_pct": round(100 * max(loads), 1) if loads else None,
+            "off_road": sorted({ctx.stopped[l] for l in c.legs if l in ctx.stopped})}
 
 
 async def _bootstrap_demo(store: ScenarioStore, settings: demo.DemoSettings) -> None:
@@ -135,6 +152,8 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
         if run_migrations:
             migrate(database_url)
         repo = Repo(database_url)
+        if run_migrations:
+            repo.backfill_trucks()  # scenarios saved before migration 008
         app.state.store = ScenarioStore(repo)
         app.state.events = EventHub(database_url)
         app.state.events.start(asyncio.get_running_loop())
@@ -188,6 +207,10 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
         metrics.capacity_conflicts.inc()
         return JSONResponse(status_code=409, content={"detail": str(exc), "legs": exc.legs})
 
+    @app.exception_handler(TruckOffRoad)
+    async def _off_road(_: Request, exc: TruckOffRoad):
+        return JSONResponse(status_code=409, content={"detail": str(exc), "off_road": exc.plates})
+
     # ------------------------------------------------------------------ scenarios
 
     @app.get("/health")
@@ -236,6 +259,71 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
     def disruptions(sid: str):
         return [asdict(d) for d in store().view(sid).disruptions]
 
+    # ------------------------------------------------------------------ trucks
+
+    def _truck(sid: str, truck_id: str, grace_h: float) -> dict:
+        s = store()
+        truck, fleet, w = s.truck(sid, truck_id), s.fleet(sid), s.world(sid)
+        hits = s.affected(sid, grace_h)
+        now, running = s.view(sid).now, {e.leg_id: e for e in s.network(sid).legs}
+        trips = []
+        for legs in fleet.trips.get(truck_id, []):
+            eff = [running[l.leg_id] for l in legs if l.leg_id in running]  # observed delays included
+            dep, arr = (eff[0].dep, eff[-1].arr) if eff else (legs[0].departure_h, legs[-1].arrival_h)
+            lost = [l for l in legs if l.leg_id in w.stopped]
+            gone = lost or len(eff) < len(legs)  # to an outage, or to a known breakdown
+            # Cut short: some of it has run, or will, before the truck stops.
+            cut = bool(eff) and (len(eff) > len(lost) or (bool(lost) and dep < w.stopped[lost[0].leg_id].from_h))
+            status = ("CUT_SHORT" if gone and cut else "STOPPED" if gone else "DONE" if arr <= now
+                      else "RUNNING" if dep <= now else "PLANNED")
+            trips.append({"trip_id": legs[0].trip_id, "route": [legs[0].from_hub, *(l.to_hub for l in legs)],
+                          "departure_h": dep, "arrival_h": arr, "status": status,
+                          "outage_id": w.stopped[lost[0].leg_id].outage_id if lost else None})
+        return {**asdict(truck), "now_h": now, "trips": trips,
+                "outages": [{**asdict(o), "trips_stopped": sum(t["outage_id"] == o.outage_id for t in trips),
+                             "parcels": hits.get(o.outage_id, [])}
+                            for o in w.outages if o.truck_id == truck_id]}
+
+    @app.get("/scenarios/{sid}/trucks")
+    def trucks(sid: str, grace_h: float = Grace):
+        """Every truck, its trips still to come, and any outage in force on it."""
+        s = store()
+        s.check(sid)
+        fleet, w, now = s.fleet(sid), s.world(sid), s.view(sid).now
+        hits = s.affected(sid, grace_h)
+        off: dict[str, list] = {}
+        for o in w.outages:
+            off.setdefault(o.truck_id, []).append(o)
+        rows = []
+        for t in fleet.trucks.values():
+            ahead = [legs for legs in fleet.trips.get(t.truck_id, []) if legs[-1].arrival_h > now]
+            rows.append({**asdict(t), "trips_ahead": len(ahead),
+                         "next_departure_h": next((l[0].departure_h for l in ahead if l[0].departure_h >= now), None),
+                         "outages": [{"outage_id": o.outage_id, "from_h": o.from_h, "until_h": o.until_h,
+                                      "reason": o.reason, "parcels": len(hits.get(o.outage_id, []))}
+                                     for o in off.get(t.truck_id, [])]})
+        return rows
+
+    @app.get("/scenarios/{sid}/trucks/{truck_id}")
+    def truck(sid: str, truck_id: str, grace_h: float = Grace):
+        """One truck: its trips, and for each outage the trips it stops and the parcels left
+        without a ride (booked on them, or put on them by an accepted recovery)."""
+        return _truck(sid, truck_id, grace_h)
+
+    @app.post("/scenarios/{sid}/trucks/{truck_id}/outages", status_code=201)
+    def take_truck_off_road(sid: str, truck_id: str, body: OutageCreate, request: Request, grace_h: float = Grace):
+        """Take a truck off the road between two times. Its trips in that time stop, and no new
+        plan or option uses them. 409 if it is already off the road then."""
+        store().take_off_road(sid, truck_id, body.from_h, body.until_h, body.reason.strip(),
+                              auth.current_user(request)["username"])
+        return _truck(sid, truck_id, grace_h)
+
+    @app.post("/scenarios/{sid}/trucks/{truck_id}/outages/{outage_id}/end")
+    def put_truck_back(sid: str, truck_id: str, outage_id: int, request: Request, grace_h: float = Grace):
+        """The truck is back early, or was reported by mistake: its trips run again."""
+        store().back_on_road(sid, truck_id, outage_id, auth.current_user(request)["username"])
+        return _truck(sid, truck_id, grace_h)
+
     # ------------------------------------------------------------------ detections
 
     @app.get("/scenarios/{sid}/detections")
@@ -270,6 +358,10 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
         if ship is None:
             raise NotFound(shipment_id)
         det = s.detection(sid, grace_h, shipment_id)
+        decision = s.repo.decision(sid, shipment_id)
+        if decision and decision["option"]:
+            plates = s.stopped_plates(sid)
+            decision["off_road"] = sorted({plates[l] for l in decision["option"]["legs"] if l in plates})
         choices = s.repo.choices_for_shipment(sid, shipment_id)
         plans = []
         if choices:
@@ -281,7 +373,7 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
             "booked_legs": [asdict(st.legs[i]) for i in ship.planned_legs.split(";")],
             "scans": [asdict(e) for e in st.scans.get(shipment_id, [])],
             "detection": asdict(det) if det else None,
-            "decision": s.repo.decision(sid, shipment_id),
+            "decision": decision,
             "plans": plans,
         }
 
@@ -305,7 +397,7 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
             raise NotFound(hub_id)
         cap = s.repo.residual_capacity(sid, v)
         departures = [{**asdict(e), "free_kg": round(cap[e.leg_id][0], 1), "free_m3": round(cap[e.leg_id][1], 2)}
-                      for e in s.network(sid).legs
+                      for e in s.world(sid).network.legs
                       if e.from_hub == hub_id and e.can_board and v.now <= e.dep <= v.now + window_h]
         decided = s.decisions(sid)
         here = [{**asdict(d), "decision": decided.get(d.shipment_id, {}).get("action")}
@@ -351,8 +443,8 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
     @app.get("/scenarios/{sid}/events", response_class=StreamingResponse,
              responses={200: {"content": {"text/event-stream": {}}}})
     async def events(sid: str, request: Request):
-        """Server-sent events for this scenario: `decision` and `plan` whenever one is
-        committed (by anyone, via any API process), and `resync` if updates may have
+        """Server-sent events for this scenario: `decision`, `plan` and `truck` (off the road,
+        or back) whenever one is committed (by anyone, via any API process), and `resync` if updates may have
         been missed. Payloads carry ids only; clients re-fetch what changed."""
         store().check(sid)
         hub: EventHub = app.state.events
@@ -404,7 +496,7 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
     def _replay(sid: str, plan, grace_h: float, outcomes: bool) -> dict:
         s = store()
         truth, delays = s.truth(sid)
-        outs, k = replay(s.view(sid), truth, delays, s.detections(sid, grace_h), plan, OptionsConfig())
+        outs, k = replay(s.world(sid).view, truth, delays, s.detections(sid, grace_h), plan, OptionsConfig())
         body = {"kpis": k, "by_status": dict(sorted(Counter(o.status for o in outs).items()))}
         if outcomes:
             body["outcomes"] = [asdict(o) for o in outs]

@@ -69,6 +69,25 @@ def test_hub_relays_committed_decisions_to_that_scenarios_subscribers_only(pg_ur
     asyncio.run(run())
 
 
+def test_a_truck_going_off_the_road_and_back_is_announced(pg_url, repo):
+    async def run():
+        hub = EventHub(pg_url)
+        hub.start(asyncio.get_running_loop())
+        try:
+            assert await asyncio.to_thread(hub.connected.wait, 5)
+            q = hub.subscribe("ev1")
+            truck = repo.trucks("ev1")[0].truck_id
+            o = await asyncio.to_thread(repo.add_outage, "ev1", truck, 40.0, 50.0, "", "ana")
+            want = {"type": "truck", "scenario_id": "ev1", "truck_id": truck, "outage_id": o.outage_id}
+            assert await _next(q) == {**want, "off_road": True, "by": "ana"}
+            assert await asyncio.to_thread(repo.end_outage, "ev1", truck, o.outage_id, "raj")
+            assert await _next(q) == {**want, "off_road": False, "by": "raj"}
+        finally:
+            hub.stop()
+
+    asyncio.run(run())
+
+
 def test_a_stalled_client_is_told_to_resync_instead_of_buffering_forever(pg_url, repo):
     async def run():
         hub = EventHub(pg_url, queue_size=2)

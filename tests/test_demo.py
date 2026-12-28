@@ -75,6 +75,27 @@ def test_a_guest_gets_a_private_working_copy(demo):
     assert sid not in {s["scenario_id"] for s in op.get("/scenarios").json()}
 
 
+def test_a_guests_broken_truck_stays_in_their_copy(demo):
+    op, _ = demo
+    a, b = _guest(op), _guest(op)
+    sa, sb = (g.get("/auth/me").json()["sandbox"] for g in (a, b))
+    trucks = a.get(f"/scenarios/{sa}/trucks").json()
+    assert trucks == op.get(f"/scenarios/{TEMPLATE}/trucks").json()  # the template's fleet
+    plan = a.get(f"/scenarios/{sa}/plans/p1", params={"mode": "PIGGYBACK"}).json()["choices"][0]
+    truck = op.app.state.store.fleet(sa).truck_of[plan["legs"][0].rsplit("-", 1)[0]]
+    r = a.post(f"/scenarios/{sa}/trucks/{truck}/outages", json={"from_h": 36, "until_h": 100})
+    assert r.status_code == 201, r.text
+
+    def p1(client, sid):
+        cs = client.get(f"/scenarios/{sid}/plans/p1").json()["choices"]
+        return next(c for c in cs if c["shipment_id"] == plan["shipment_id"])["off_road"]
+
+    assert p1(a, sa) == [r.json()["plate"]]
+    assert p1(b, sb) == [] and p1(op, TEMPLATE) == []
+    assert b.get(f"/scenarios/{sb}/trucks").json() == trucks
+    assert b.post(f"/scenarios/{sa}/trucks/{truck}/outages", json={"from_h": 101, "until_h": 102}).status_code == 404
+
+
 def test_a_guest_cannot_reach_anything_else(demo):
     op, _ = demo
     g = _guest(op)

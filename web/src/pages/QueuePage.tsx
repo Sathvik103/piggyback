@@ -34,7 +34,7 @@ export function QueuePage() {
 
   const nowH = summary.data?.now_h ?? 0
   const items = useMemo(() => detections.data?.items ?? [], [detections.data])
-  const choiceBy = useMemo(() => Object.fromEntries((plan.data?.choices ?? []).map((c) => [c.shipment_id, c])), [plan.data])
+  const choiceBy = useMemo(() => Object.fromEntries((plan.data?.choices ?? []).filter((c) => !c.off_road.length).map((c) => [c.shipment_id, c])), [plan.data])
 
   const groups = useMemo(() => {
     const open = items.filter((d) => !d.decision && d.kind !== "AT_RISK")
