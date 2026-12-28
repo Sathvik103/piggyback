@@ -318,6 +318,13 @@ def create_app(database_url: str = DEFAULT_URL, run_migrations: bool = True) -> 
                               auth.current_user(request)["username"])
         return _truck(sid, truck_id, grace_h)
 
+    @app.get("/scenarios/{sid}/trucks/{truck_id}/outages/{outage_id}/cost")
+    def outage_cost(sid: str, truck_id: str, outage_id: int, grace_h: float = Grace):
+        """What it would cost to move the parcels this outage leaves without a ride: `money_inr` to
+        spend, and `late_h` more hours past their deadlines than booked. `hire` is the other way: a
+        truck of the same type for the stopped trips. Books nothing. Prices are assumed."""
+        return store().outage_cost(sid, truck_id, outage_id, grace_h)
+
     @app.post("/scenarios/{sid}/trucks/{truck_id}/outages/{outage_id}/end")
     def put_truck_back(sid: str, truck_id: str, outage_id: int, request: Request, grace_h: float = Grace):
         """The truck is back early, or was reported by mistake: its trips run again."""

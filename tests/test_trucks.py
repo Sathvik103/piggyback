@@ -10,10 +10,14 @@ from fastapi.testclient import TestClient
 from api import create_app
 from db import Repo, TruckOffRoad
 from detection import OperatorView
-from recovery import Network
+from recovery import Network, leg_capacity
+from recovery.optimizer import capacity_violations
+from recovery.outage_cost import Stopped, hire, reroute
 from recovery.outages import TruckOutage, stopped_legs, stopped_trips, with_outages
+from recovery.risk import DelayModel
 from simulator import generate_scenario
-from simulator.hubs import road_hours
+from simulator.hubs import road_hours, road_km
+from simulator.models import Corridor, Hub, Lane, Shipment, Trip, TripLeg
 from simulator.trucks import MAX_EMPTY_RUN_H, TURNAROUND_H, assign_trucks
 
 # ------------------------------------------------------------------ the fleet
@@ -108,6 +112,85 @@ def test_the_planner_loses_exactly_the_stopped_legs(net):
         assert set(before.by_id) - set(after.by_id) == set(stopped_legs(network, stopped))
         assert not set(after.by_id) - set(before.by_id)
     assert with_outages(view, {}).disruptions == view.disruptions
+
+
+# ------------------------------------------------------------------ what an outage costs
+
+
+def _two_trucks(deadline_h, priority="STANDARD"):
+    """100 kg from A to B, booked on the 40:00 truck. The next one leaves at 60:00."""
+    hubs = [Hub("A", "A", "Karnataka", 12.97, 77.59, 100), Hub("B", "B", "Karnataka", 13.67, 77.59, 100)]
+    runs = [("T1", 40.0), ("T2", 60.0)]
+    parcel = Shipment("S1", "A", "B", priority, 100.0, 0.5, 30.0, deadline_h, "T1-1", 45.0)
+    return OperatorView(36.0, hubs, [Lane("L", "A", "B", 100.0, 5.0)],
+                        [Corridor("C", "A>B", "TATA407_14FT", 24, 40.0, 2500.0, 18.0, 22.0)],
+                        [Trip(n, "C", dep, dep + 5) for n, dep in runs],
+                        [TripLeg(f"{n}-1", n, 1, "L", "A", "B", dep, dep + 5, 500.0, 5.0) for n, dep in runs],
+                        [parcel], [], [])
+
+
+def _cost(view, stopped, trip_ids):
+    before = Network(view, transfer_buffer_h=0.0)
+    now = with_outages(view, {t: TruckOutage(1, "V1", view.now, 200.0, "", "", "") for t in trip_ids})
+    return reroute(view, stopped, leg_capacity(view), before, Network(now, transfer_buffer_h=0.0), Network(now),
+                   DelayModel.from_view(view))
+
+
+@pytest.mark.parametrize("deadline_h, late_h", [
+    (62.0, 3.5),    # booked on time; the next truck delivers at 65.5
+    (66.0, 0.0),    # the next truck is still in time
+    (44.0, None),   # too late for the next truck to be worth it
+])
+def test_cost_of_one_parcel_by_hand(deadline_h, late_h):
+    view = _two_trucks(deadline_h)
+    (move,), proven = _cost(view, [Stopped("S1", "A", 36.0, ("T1-1",))], ["T1"])
+    assert proven
+    if late_h is None:
+        # 21.5 h late on the next truck would weigh Rs 10,750, so a vehicle goes: 36 + 2 h to get it
+        # ready + 1.5 h to find one. Only lateness beyond the 1.5 h it was booked to be late counts.
+        a, b = view.hubs
+        arrives = 39.5 + road_hours(a, b) + 0.5
+        assert move.option.mode == "DEDICATED" and move.option.cost_inr == pytest.approx(22 * road_km(a, b), abs=0.01)
+        assert move.late_h == pytest.approx(max(0.0, arrives - 45.5), abs=0.01)
+    else:
+        # One hand-off (Rs 60) and 100 kg x 100 km x Rs 0.004 (Rs 40).
+        assert move.option.legs == ("T2-1",) and move.option.cost_inr == 100.0
+        assert move.late_h == pytest.approx(late_h)
+        assert move.late_value_inr == pytest.approx(250 * 2 * late_h)
+
+
+def test_nothing_stopped_costs_nothing():
+    assert _cost(_two_trucks(62.0), [], ["T1"]) == ([], True)
+
+
+def test_rerouted_parcels_fit_and_avoid_the_stopped_truck(scenario):
+    view = OperatorView.from_scenario(scenario)
+    before = Network(view, transfer_buffer_h=0.0)
+    booked = defaultdict(list)
+    for s in view.shipments:
+        legs = s.planned_legs.split(";")
+        for i, l in enumerate(legs):
+            if l in before.by_id and before.by_id[l].dep > view.now + 6:
+                e = before.by_id[l]
+                booked[e.trip_id].append(Stopped(s.shipment_id, e.from_hub, view.now, tuple(legs[i:])))
+                break
+    trip, stopped = max(booked.items(), key=lambda x: (20 < len(x[1]) < 60, len(x[1]), x[0]))
+    moves, _ = _cost(view, stopped, [trip])
+    assert len(moves) == len(stopped) > 20
+    assert not [l for m in moves for l in m.option.legs if before.by_id[l].trip_id == trip]
+    chosen = type("P", (), {"chosen": {m.shipment_id: m.option for m in moves}})
+    assert capacity_violations(chosen, leg_capacity(view)) == []
+    assert all(m.late_h >= 0 and m.option.cost_inr >= 0 for m in moves)
+
+
+def test_a_hired_truck_runs_only_the_part_that_carries_parcels(net):
+    network = net[1]
+    trip = next(e.trip_id for e in network.legs if e.seq == 3)
+    legs = sorted((e for e in network.legs if e.trip_id == trip), key=lambda e: e.seq)
+    km, rate = hire(legs, [legs[1].leg_id], "LCV_20FT")
+    assert (km, rate) == (legs[1].distance_km, 32.0)
+    assert hire(legs, [legs[0].leg_id, legs[2].leg_id], "MXL_32FT") == (sum(e.distance_km for e in legs[:3]), 48.0)
+    assert hire(legs, [], "MXL_32FT")[0] == 0
 
 
 # ------------------------------------------------------------------ the API (Postgres)
@@ -261,6 +344,96 @@ def test_an_accepted_recovery_on_a_stopped_truck_is_reported(client):
     queue = client.get(f"{base}/detections", params={"status": "open"}).json()["items"]
     assert ship in {d["shipment_id"] for d in queue}
     client.post(_url(truck, "outages", out["outages"][0]["outage_id"], "end"))
+
+
+def test_outage_cost(client, make_user):
+    rows = client.get(_url()).json()
+    s, busy = client.app.state.store, None
+    for row in rows:
+        out = _off(client, row["truck_id"], 36, 108).json()["outages"][0]
+        if sum(p["flagged"] is None for p in out["parcels"]) >= 10:
+            busy = row["truck_id"]
+            break
+        client.post(_url(row["truck_id"], "outages", out["outage_id"], "end"))
+    url = _url(busy, "outages", out["outage_id"], "cost")
+    c = client.get(url).json()
+    assert c["parcels"] + c["in_queue"] == len(out["parcels"])
+    assert c["in_queue"] == sum(p["flagged"] is not None for p in out["parcels"])
+    assert c["on_other_trucks"] + c["sent_specially"] + c["waiting"] == c["parcels"]
+    assert c["money_inr"] > 0 and c["late_h"] >= 0
+    vehicle = next(r["vehicle_type"] for r in rows if r["truck_id"] == busy)
+    assert c["hire"]["inr_per_km"] == {"TATA407_14FT": 22, "LCV_20FT": 32, "MXL_32FT": 48}[vehicle]
+    h = c["hire"]  # km is rounded, the money isn't worked out from the rounded figure
+    assert h["money_inr"] == pytest.approx(h["km"] * h["inr_per_km"], abs=h["inr_per_km"])
+    # Only an answer: nothing is booked, and worked out again from scratch it is the same.
+    assert client.get(f"/scenarios/{SID}/decisions").json() == []
+    s._costs.clear()
+    assert client.get(url).json() == c
+    v = TestClient(client.app)
+    assert v.get(url).status_code == 401
+    v.post("/auth/login", json={"username": "cost-viewer", "password": make_user("cost-viewer", "viewer")})
+    assert v.get(url).json() == c
+    # Another truck's outage, one that never was, and one that is over.
+    other = next(r["truck_id"] for r in rows if r["truck_id"] != busy)
+    assert client.get(_url(other, "outages", out["outage_id"], "cost")).status_code == 404
+    assert client.get(_url(busy, "outages", 999999, "cost")).status_code == 404
+    client.post(_url(busy, "outages", out["outage_id"], "end"))
+    assert client.get(url).status_code == 404
+
+
+def test_outage_cost_starts_each_parcel_where_it_is(client, monkeypatch):
+    """On the road when the truck stops: back at the last hub after a drive as long as the drive
+    out. Waiting: at the hub when its booking gets it there."""
+    import api.store as store
+    s, seen = client.app.state.store, {}
+    real = store.reroute
+
+    def spy(view, stopped, *args):
+        seen.update({p.shipment_id: p for p in stopped})
+        return real(view, stopped, *args)
+
+    monkeypatch.setattr(store, "reroute", spy)
+    net, st = s.risk_inputs(SID)[0], s.static(SID)
+    on_road = waiting = 0
+    for row in client.get(_url()).json():
+        if on_road and waiting:
+            break
+        o = _off(client, row["truck_id"], 37, 109).json()["outages"][0]
+        if any(p["on_board"] or p["leg_id"][-1] != "1" for p in o["parcels"]):
+            seen.clear()
+            client.get(_url(row["truck_id"], "outages", o["outage_id"], "cost"))
+            for p in o["parcels"]:
+                if p["shipment_id"] not in seen:
+                    assert p["flagged"]
+                    continue
+                got, dep = seen[p["shipment_id"]], net.by_id[p["leg_id"]].dep
+                legs = st.ships[p["shipment_id"]].planned_legs.split(";")
+                i = legs.index(p["leg_id"])
+                assert got.hub == p["from_hub"] and got.legs == tuple(legs[i:])
+                if p["on_board"] and dep <= 36:
+                    assert got.at_hub_h == pytest.approx(37 + (37 - dep))
+                    on_road += 1
+                elif i and legs[i - 1] in net.by_id:
+                    assert got.at_hub_h == net.by_id[legs[i - 1]].arr
+                    waiting += 1
+        client.post(_url(row["truck_id"], "outages", o["outage_id"], "end"))
+    assert on_road and waiting
+
+
+def test_outage_cost_moves_an_accepted_recovery_too(client):
+    plan_id, choice, truck = _piggyback_choice(client)
+    ship, base = choice["shipment_id"], f"/scenarios/{SID}"
+    o = _off(client, truck, 36, 140).json()["outages"][0]
+    without = client.get(_url(truck, "outages", o["outage_id"], "cost")).json()
+    client.post(_url(truck, "outages", o["outage_id"], "end"))
+    accept = {"shipment_id": ship, "action": "ACCEPT", "plan_id": plan_id}
+    assert client.post(f"{base}/decisions", json=accept).status_code == 201
+    o = _off(client, truck, 36, 140).json()["outages"][0]
+    c = client.get(_url(truck, "outages", o["outage_id"], "cost")).json()
+    assert c["parcels"] == without["parcels"] + 1
+    assert client.get(f"{base}/shipments/{ship}").json()["decision"]["action"] == "ACCEPT"  # still booked as it was
+    client.post(f"{base}/decisions", json={"shipment_id": ship, "action": "REVOKE"})
+    client.post(_url(truck, "outages", o["outage_id"], "end"))
 
 
 def test_bad_outages_are_refused(client):

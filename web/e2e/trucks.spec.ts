@@ -47,6 +47,13 @@ test("a truck goes off the road, its trips stop, and it comes back", async ({ pa
   await expect(panel.getByText(/^(Won't run|Cut short)$/).first()).toBeVisible()
   await expect(page.getByRole("radio", { name: "Off the road 1" })).toBeVisible()
 
+  // Both ways to get its parcels moving are priced, and the page shows what the API says.
+  const cost = panel.getByRole("group", { name: "What it would cost" })
+  await expect(cost.getByText("Nothing is booked.")).toBeVisible()
+  const off = (await trucks(page)).find((t) => t.truck_id === truck.truck_id)!
+  const api = await (await page.request.get(`${URL}/${truck.truck_id}/outages/${off.outages[0].outage_id}/cost`)).json()
+  for (const n of [api.money_inr, api.hire.money_inr]) await expect(cost.getByText(`₹${n.toLocaleString("en-IN")}`, { exact: true })).toBeVisible()
+
   // The queue no longer recommends it for the parcel the plan had put on it.
   await page.goto("/app/#/")
   await page.getByRole("listbox", { name: "Shipments" }).locator(`[data-id="${shipment}"]`).click()

@@ -231,6 +231,7 @@ FastAPI backed by Postgres, the system of record for scenarios, plans and decisi
 | `GET /scenarios/{id}/shipments/{sid}/options` | Live, risk-priced recovery options against capacity still free |
 | `GET /scenarios/{id}/hubs/{hub}` | Parcels stuck at a hub, and departures with spare room |
 | `GET /scenarios/{id}/trucks[/{truck}]` | Trucks with number plates; one truck's trips, and what each outage stops: trips, and parcels left without a ride |
+| `GET /scenarios/{id}/trucks/{truck}/outages/{n}/cost` | What it would cost to move the parcels it strands on other trucks, how much later they'd land, and the price of hiring a truck instead. Books nothing |
 | `POST /scenarios/{id}/trucks/{truck}/outages`, `POST .../outages/{n}/end` | Take a truck off the road between two times, or put it back early; 409 if it is already off then |
 | `POST /scenarios/{id}/plans`, `GET .../plans[/{plan_id}]` | Plan stranded parcels with `cpsat` / `greedy` / `none` (`include_at_risk` adds AT_RISK ones); saved plans and their choices |
 | `POST /scenarios/{id}/decisions`, `GET .../decisions` | `ACCEPT` a plan's choice or a live option, `DISMISS`, or `REVOKE`; 409 if the capacity is gone or its truck is off the road. Decisions in force. |
