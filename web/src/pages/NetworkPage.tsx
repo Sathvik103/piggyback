@@ -1,16 +1,20 @@
 import { AlertTriangle, Ban, Truck, X } from "lucide-react"
-import { useCallback, useMemo, useState } from "react"
+import { lazy, Suspense, useCallback, useMemo, useState } from "react"
 
 import { PageHeader } from "@/components/Metric"
 import { type Hop, NetworkMap } from "@/components/NetworkMap"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { hoursText, shortTime, words } from "@/lib/format"
 import { useDetections, useDisruptions, useHub, useLatestPlan, useNetwork, useScenarioSummary } from "@/lib/queries"
 import { useScenario } from "@/lib/scenario"
 import { cn } from "@/lib/utils"
+
+// three.js loads only when someone opens the 3D view.
+const Network3D = lazy(() => import("@/components/Network3D").then((m) => ({ default: m.Network3D })))
 
 export function NetworkPage() {
   const { sid, grace } = useScenario()
@@ -21,6 +25,9 @@ export function NetworkPage() {
   const { plan } = useLatestPlan(sid)
   const [hub, setHub] = useState<string | null>(null)
   const [legend, setLegend] = useState(false)
+  const [view, setView] = useState<"map" | "3d">("map")
+  const [no3d, setNo3d] = useState(false)
+  const unavailable = useCallback(() => { setNo3d(true); setView("map") }, [])
   // On narrow screens the hub panel sits below the map: bring it into view after a tap.
   const pickHub = useCallback((id: string) => {
     setHub(id)
@@ -64,15 +71,32 @@ export function NetworkPage() {
 
   return (
     <div className="flex min-h-full flex-col gap-4 p-3 sm:p-4 lg:h-full lg:min-h-0">
-    <PageHeader title="Network" description="Where parcels are stuck, how the plan moves them, and what is disrupted." />
+    <PageHeader title="Network" description="Where parcels are stuck, how the plan moves them, and what is disrupted.">
+      {no3d ? (
+        <span className="text-xs text-muted-foreground" role="status">This device can't show the 3D view.</span>
+      ) : (
+        <ToggleGroup type="single" size="sm" variant="outline" value={view} onValueChange={(v) => v && setView(v as "map" | "3d")} aria-label="View">
+          <ToggleGroupItem value="map">Map</ToggleGroupItem>
+          <ToggleGroupItem value="3d">3D</ToggleGroupItem>
+        </ToggleGroup>
+      )}
+    </PageHeader>
     <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <section className="relative h-[62dvh] min-h-[360px] overflow-hidden surface lg:h-auto lg:min-h-[420px]">
-        {net.data ? (
+        {view === "3d" ? (
+          <Suspense fallback={<Skeleton className="h-full w-full" />}>
+            {net.data && summary.data ? (
+              <Network3D sid={sid!} geo={net.data} plan={plan.data} planPending={plan.isLoading} summary={summary.data} counts={counts} closedHubs={closed} onHubClick={pickHub} onUnavailable={unavailable} />
+            ) : (
+              <Skeleton className="h-full w-full" />
+            )}
+          </Suspense>
+        ) : net.data ? (
           <NetworkMap geo={net.data} counts={counts} selectedHub={hub} closedHubs={closed} hops={hops} dedicated={dedicated} delayedLanes={delayed} onHubClick={pickHub} />
         ) : (
           <Skeleton className="h-full w-full" />
         )}
-        <Button variant="outline" size="sm" className="glass-bar absolute top-3 left-3 md:hidden" aria-expanded={legend} aria-controls="map-legend" onClick={() => setLegend((v) => !v)}>
+        {view === "map" && <><Button variant="outline" size="sm" className="glass-bar absolute top-3 left-3 md:hidden" aria-expanded={legend} aria-controls="map-legend" onClick={() => setLegend((v) => !v)}>
           {legend ? "Hide legend" : "Legend"}
         </Button>
         <div id="map-legend" className={cn("absolute top-12 left-3 gap-1 glass-bar rounded-xl border px-3 py-2 text-xs text-muted-foreground shadow-sm md:top-3 md:grid", legend ? "grid" : "hidden")}>
@@ -81,7 +105,7 @@ export function NetworkPage() {
           <span className="flex items-center gap-2"><span className="inline-block w-5 border-t-2 border-dashed border-s2" />Dedicated truck</span>
           <span className="flex items-center gap-2"><AlertTriangle className="size-3 text-serious" aria-hidden />Lane delay (dashed)</span>
           <span className="flex items-center gap-2"><Ban className="size-3 text-critical" aria-hidden />Hub closed (ringed)</span>
-        </div>
+        </div></>}
       </section>
 
       <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">

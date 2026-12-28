@@ -66,6 +66,22 @@ def test_network_is_geojson(client):
     assert hub["geometry"] == {"type": "Point", "coordinates": [77.209, 28.6139]}
 
 
+def test_motion_times_every_leg_a_plan_rides(client):
+    m = client.get("/scenarios/s7/motion", params={"window_h": 144}).json()
+    legs = {x[0]: x for x in m["legs"]}
+    assert legs and all(arr > dep and arr > m["now_h"] for *_, dep, arr in m["legs"])
+    plan = client.post("/scenarios/s7/plans", json={"solver": "greedy"}).json()
+    rides = client.get(f"/scenarios/s7/plans/{plan['plan_id']}", params={"mode": "PIGGYBACK"}).json()["choices"]
+    assert rides
+    for c in rides:
+        path = [legs[l] for l in c["legs"]]
+        assert [path[0][2], *(x[3] for x in path)] == c["route"]
+        assert all(a[5] <= b[4] for a, b in zip(path, path[1:], strict=False))
+    near = client.get("/scenarios/s7/motion", params={"window_h": 6}).json()["legs"]
+    assert 0 < len(near) < len(legs)
+    assert client.get("/scenarios/s7/motion", params={"window_h": 0}).status_code == 422
+
+
 def test_detections_filter_and_page(client):
     all_ = _flagged(client)
     assert all_["total"] == len(all_["items"]) > 0 and all_["now_h"] == 36.0

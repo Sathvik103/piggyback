@@ -244,6 +244,13 @@ export interface NetworkGeo {
   }[]
 }
 
+/** Every leg on the road from now on, at the times the planner expects. */
+export interface Motion {
+  now_h: number
+  window_h: number
+  legs: [leg: string, trip: string, from: string, to: string, dep: number, arr: number][]
+}
+
 export interface Departure {
   leg_id: string
   trip_id: string
@@ -367,6 +374,7 @@ export const api = {
   createScenario: (body: Record<string, unknown>) =>
     request<ScenarioSummary>("/scenarios", { method: "POST", body: JSON.stringify(body) }),
   network: (sid: string) => request<NetworkGeo>(`${sc(sid)}/network`),
+  motion: (sid: string) => request<Motion>(`${sc(sid)}/motion`),
   disruptions: (sid: string) => request<Disruption[]>(`${sc(sid)}/disruptions`),
   trucks: (sid: string, grace_h: number) => request<TruckRow[]>(`${sc(sid)}/trucks${q({ grace_h })}`),
   truck: (sid: string, id: string, grace_h: number) =>
