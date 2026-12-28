@@ -188,6 +188,23 @@ export interface TruckDetail {
     trips_stopped: number; parcels: AffectedParcel[] }[]
 }
 
+/** What it would cost to move the parcels an outage strands. Nothing is booked. */
+export interface OutageCost {
+  outage_id: number
+  parcels: number
+  /** Already stranded before the truck went off, so not counted. */
+  in_queue: number
+  money_inr: number
+  /** Hours past their deadlines beyond what was booked, added over all parcels. */
+  late_h: number
+  late_value_inr: number
+  on_other_trucks: number
+  sent_specially: number
+  waiting: number
+  proven_cheapest: boolean
+  hire: { km: number; inr_per_km: number; money_inr: number }
+}
+
 export interface Disruption {
   disruption_id: string
   kind: "TRIP_BREAKDOWN" | "HUB_CLOSURE" | "LANE_DELAY"
@@ -373,6 +390,8 @@ export const api = {
     request<TruckDetail>(`${sc(sid)}/trucks/${encodeURIComponent(id)}${q({ grace_h })}`),
   takeOffRoad: (sid: string, id: string, grace_h: number, body: { from_h: number; until_h: number; reason: string }) =>
     request<TruckDetail>(`${sc(sid)}/trucks/${encodeURIComponent(id)}/outages${q({ grace_h })}`, { method: "POST", body: JSON.stringify(body) }),
+  outageCost: (sid: string, id: string, grace_h: number, outageId: number) =>
+    request<OutageCost>(`${sc(sid)}/trucks/${encodeURIComponent(id)}/outages/${outageId}/cost${q({ grace_h })}`),
   backOnRoad: (sid: string, id: string, grace_h: number, outageId: number) =>
     request<TruckDetail>(`${sc(sid)}/trucks/${encodeURIComponent(id)}/outages/${outageId}/end${q({ grace_h })}`, { method: "POST" }),
   detections: (sid: string, grace_h: number) =>

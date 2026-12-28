@@ -126,7 +126,7 @@ On those reported seeds the buffer more than halves failed recoveries (4.4% → 
 **Risk pricing replaced the buffer as the default.** The whole-shift benchmark (below) showed the fixed buffer losing to next-service rebooking (+7.1% penalty, ±14.0, better in only 10 of 20 shifts). On seed 1 the first suspicion was the opposite, that Piggyback's zero-slack plans broke too often; measuring it showed Piggyback's plans were already *more* reliable than next-service's. The real cost was the connections the buffer threw away: a hard 1.5 h rule rejects a transfer with an hour of slack that holds most of the time, and the parcel then rides something hours later, or a truck.
 
 `recovery/risk.py` replaces the rule with a price:
-- **Delay model.** The empirical distribution of every delay the operator has observed on trucks that already ran (`observed_trip_delays`, never the truth). With fewer than 30 observations it applies no risk at all.
+- **Delay model.** The empirical distribution of every delay the operator has observed on trucks that already ran (`observed_trip_delays`, never the truth). With fewer than 30 observations it applies no risk: trucks are taken to run to time, and a route that lands late is still priced as late. (Until the outage cost was added, it wasn't: a worked example caught it.)
 - **Chance it holds.** For each transfer after an unobserved truck, P(the truck's delay ≤ the slack), multiplied over the route.
 - **Expected lateness** = P(ok) × E[late | ok] + (1 − P(ok)) × max(`BROKEN_LATENESS_H`, planned lateness). E[late | ok] adds the expected excess delay of the last truck if it hasn't been observed.
 - **Weighted by P(stranded).** Money is spent for sure; lateness is only saved if the flag is a real stranding. `scripts/calibrate_detection.py` measures that chance per detection kind and confidence on validation seeds 101–110 (first flag per parcel over 24 h shifts, add-one smoothing, at least 10 per bucket) and commits it as `recovery/data/calibration.json`. For example, a STALLED flag at confidence 0.6 is real 10% of the time, MISSED_CONNECTION at 0.9 is real 94%.
@@ -242,7 +242,25 @@ The timetable had trips but no vehicles, so "this truck is in the workshop until
 - **Existing bookings are reported, not moved.** The outage lists parcels booked on the stopped legs and accepted recoveries riding them. Accepting a recovery on such a truck gives a 409. An accept and an outage can't cross: the outage waits for accepts in progress.
 - **Demo sandboxes** share the template's trucks but keep their own outages.
 
-Known limits: a parcel booked on a stopped trip joins the queue only once it is overdue, not when the outage is reported. A truck that missed trips is assumed to reach the start of its next one after it comes back. There is no replacement truck.
+### What an outage costs
+
+`GET .../outages/{n}/cost` answers "what would it take to get these parcels moving?" (`recovery/outage_cost.py`). It books nothing. No new prices were made up: it uses the ones already in this document.
+
+| Figure | Rule |
+|---|---|
+| Move the parcels another way | The cheapest set of options that fits on the trucks still running: ₹60 per hand-off plus ₹0.004 per kg·km on another truck, or a vehicle's ₹/km × road km sent specially. Chosen by the same optimizer and risk pricing as any recovery. |
+| Hours late | How much later parcels land, past their deadlines, than their booking would have. Never negative: an outage gets no credit for a parcel that could have been booked better. A parcel no route is worth taking for is left waiting, and counted as 48 h late, as elsewhere. |
+| Hire a truck instead | km of the stopped trips, from the first leg that carries one of these parcels to the last, × ₹22, ₹32 or ₹48 per km for the same type. |
+
+- **Money and lateness stay apart.** ₹250 × priority weight per hour still chooses between options, but it is a weight, not money anyone pays, so it is not in the headline figure.
+- **Where parcels start.** Waiting: the hub where they would have boarded. On the road: the hub the truck last left, after a drive back as long as the drive out.
+- **Left out:** parcels already in the queue, since this outage didn't strand them.
+- **Why both figures.** With every truck in turn off for 72 h (first 60 with stopped trips, seeds 42 and 7), moving the parcels cost a median of about ₹6,000 and ₹3,700 against ₹36,000 and ₹26,000 to hire. Hiring was still cheaper for 12 of the 109 trucks that had parcels. The extreme: one 14 ft truck booked for 295 parcels came to ₹4.1 lakh moved one by one, and ₹47,000 hired.
+- **Exact, not greedy.** Greedy's answers cost 30% more in penalty over the same outages. CP-SAT with one worker takes under a second for most, and the answer repeats. It is cut off at 5 s; 116 of 120 were proven cheapest by then.
+
+Not counted: other freight on the truck (spare capacity is sampled, so there are no parcels behind it), fuel saved on trips that don't run, and whether a truck can really be hired in time. So the first figure is a low estimate.
+
+Known limits: a parcel booked on a stopped trip joins the queue only once it is overdue, not when the outage is reported. A truck that missed trips is assumed to reach the start of its next one after it comes back. A replacement truck is priced, not planned.
 
 ## Scaling and the solver
 

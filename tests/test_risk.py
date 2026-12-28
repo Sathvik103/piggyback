@@ -18,6 +18,7 @@ def test_delay_model_math():
     assert m.expected_excess(1.0) == pytest.approx(2.0 / 4)
     empty = DelayModel(())
     assert empty.p_later_than(0.0) == 0.0 and empty.expected_excess(0.0) == 0.0
+    assert empty.expected_excess(-2.0) == 2.0           # a route already 2 h late is still 2 h late
 
 
 def test_delay_model_learns_only_from_observed_trucks():

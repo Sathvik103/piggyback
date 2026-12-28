@@ -10,8 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { AffectedParcel, TruckDetail, TruckRow } from "@/lib/api"
 import { READ_ONLY_HINT, useAuth } from "@/lib/auth"
-import { fromInputTime, relative, shortTime, toInputTime, VEHICLE_LABEL, words } from "@/lib/format"
-import { useBackOnRoad, useScenarioSummary, useTakeOffRoad, useTruck, useTrucks } from "@/lib/queries"
+import { fromInputTime, inr, relative, shortTime, toInputTime, VEHICLE_LABEL, words } from "@/lib/format"
+import { useBackOnRoad, useOutageCost, useScenarioSummary, useTakeOffRoad, useTruck, useTrucks } from "@/lib/queries"
 import { useScenario } from "@/lib/scenario"
 import { cn } from "@/lib/utils"
 import { Empty } from "@/pages/QueuePage"
@@ -129,7 +129,7 @@ function TruckPanel({ truck, startAt, nowH }: { truck: TruckRow; startAt: string
       </div>
       {detail.isError ? <Empty title="Couldn't load this truck" body={detail.error.message} /> : !t ? <Skeleton className="h-48" /> : (
         <>
-          {t.outages.map((o) => <Outage key={o.outage_id} o={o} truck={truck} startAt={startAt} nowH={nowH} />)}
+          {t.outages.map((o) => <Outage key={o.outage_id} o={o} truck={truck} startAt={startAt} nowH={nowH} asOf={detail.dataUpdatedAt} />)}
           <div className="surface">
             <h3 className="border-b px-4 py-2.5 text-sm font-semibold">Trips</h3>
             <Table className={INSET}>
@@ -205,7 +205,7 @@ function OffRoadForm({ truck, startAt, nowH }: { truck: TruckRow; startAt: strin
   )
 }
 
-function Outage({ o, truck, startAt, nowH }: { o: TruckDetail["outages"][number]; truck: TruckRow; startAt: string; nowH: number }) {
+function Outage({ o, truck, startAt, nowH, asOf }: { o: TruckDetail["outages"][number]; truck: TruckRow; startAt: string; nowH: number; asOf: number }) {
   const { sid, grace } = useScenario()
   const { canEdit } = useAuth()
   const back = useBackOnRoad(sid, truck.truck_id, grace)
@@ -237,8 +237,48 @@ function Outage({ o, truck, startAt, nowH }: { o: TruckDetail["outages"][number]
           </p>
         )}
       </div>
+      {o.parcels.some((p) => !p.flagged) && <Cost truckId={truck.truck_id} outageId={o.outage_id} vehicle={VEHICLE_LABEL[truck.vehicle_type] ?? "similar"} asOf={asOf} />}
       {o.parcels.length > 0 && <Parcels rows={o.parcels} startAt={startAt} nowH={nowH} />}
     </section>
+  )
+}
+
+/** Two ways to get the parcels moving: on other trucks, or on a hired one. */
+function Cost({ truckId, outageId, vehicle, asOf }: { truckId: string; outageId: number; vehicle: string; asOf: number }) {
+  const { sid, grace } = useScenario()
+  const cost = useOutageCost(sid, truckId, grace, outageId, asOf)
+  const c = cost.data
+  if (cost.isError) return <p className="border-t px-4 py-3 text-sm text-muted-foreground">Couldn't work out the cost. {cost.error.message}</p>
+  if (!c) return <div className="border-t px-4 py-3"><Skeleton className="h-16" /><span className="sr-only" role="status">Working out the cost</span></div>
+  const ways = [
+    c.on_other_trucks && `${c.on_other_trucks} on other trucks`,
+    c.sent_specially && `${c.sent_specially} by a vehicle sent for one parcel`,
+    c.waiting && `${c.waiting} left waiting, with no route worth its price`,
+  ].filter(Boolean).join(", ")
+  return (
+    <div className="border-t px-4 py-3 text-sm" role="group" aria-label="What it would cost">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        <div>
+          <dt className="text-muted-foreground">Move {c.parcels === 1 ? "the parcel" : `the ${c.parcels} parcels`} another way</dt>
+          <dd>
+            <span className="text-lg font-semibold tabular-nums">{inr(c.money_inr)}</span>
+            <span className="block text-xs text-muted-foreground">
+              {ways}. {c.late_h >= 0.5 ? `${plural(Math.round(c.late_h), "extra hour")} late in all.` : "None later than booked."}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Or hire a {vehicle} truck for the stopped trips</dt>
+          <dd>
+            <span className="text-lg font-semibold tabular-nums">{inr(c.hire.money_inr)}</span>
+            <span className="block text-xs text-muted-foreground">{c.hire.km.toLocaleString("en-IN")} km at {inr(c.hire.inr_per_km)} a km, if one is free in time.</span>
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Estimates from assumed prices. Nothing is booked.{c.in_queue > 0 && ` Leaves out ${plural(c.in_queue, "parcel")} already in the queue.`} Other freight on this truck isn't tracked, so it isn't counted.
+      </p>
+    </div>
   )
 }
 

@@ -19,7 +19,8 @@ from detection import Detection, DetectorConfig, OperatorView, detect
 from detection.detector import KIND_AT_RISK
 from detection.view import scans_by_shipment
 from recovery import SOLVERS, Network, OptionsConfig, Plan, RecoveryOption
-from recovery.options import MODE_NONE
+from recovery.options import MODE_DEDICATED, MODE_LOCAL, MODE_NONE, MODE_PIGGYBACK
+from recovery.outage_cost import Stopped, hire, reroute
 from recovery.outages import TruckOutage, stopped_legs, stopped_trips, with_outages
 from recovery.risk import DelayModel, plan_options
 from simulator import generate_scenario
@@ -29,6 +30,7 @@ from simulator.trucks import Truck
 SCENARIO_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 PLAN_ID = re.compile(r"^p([0-9]{1,6})$")
 
+MAX_COSTS = 256  # answers to "what would this outage cost" kept in memory (each a few hundred bytes)
 MAX_WORLDS = 32  # scenarios with trucks off the road kept in memory (each a few MB)
 
 __all__ = ["ScenarioStore", "NotFound", "Conflict", "Invalid", "CapacityConflict", "TruckOffRoad", "SCENARIO_ID"]
@@ -104,6 +106,7 @@ class ScenarioStore:
         self._detection_dicts: dict[tuple[str, float], list[dict]] = {}
         self._fleet: dict[str, Fleet] = {}
         self._worlds: OrderedDict[str, World] = OrderedDict()  # scenarios with trucks off the road
+        self._costs: OrderedDict[tuple, dict] = OrderedDict()  # outage and everything it depends on -> its cost
         self._base: dict[str, str] = {}  # demo sandbox -> its template (same world, own decisions)
 
     # ------------------------------------------------------------------ scenarios
@@ -172,10 +175,7 @@ class ScenarioStore:
         free = self.repo.residual_capacity(sid, self.view(sid))
         mine = self.repo.decision(sid, free_for) if free_for else None
         if mine and mine["action"] == ACCEPT:
-            o = mine["option"]
-            for leg in o["capacity_legs"]:
-                kg, m3 = free[leg]
-                free[leg] = (kg + o["weight_kg"], m3 + o["volume_m3"])
+            _give_back(free, mine["option"])
         return free
 
     def route_context(self, sid: str, free_for: str | None = None,
@@ -297,6 +297,57 @@ class ScenarioStore:
                 "flagged": flagged.get(s.shipment_id) if d is None else None})
         for rows in out.values():
             rows.sort(key=lambda r: (r["deadline_h"], r["shipment_id"]))
+        return out
+
+    def outage_cost(self, sid: str, truck_id: str, outage_id: int, grace_h: float) -> dict:
+        """What it would cost to move the parcels an outage leaves without a ride, and what hiring
+        a truck instead would. An answer, not an action: nothing is booked. Parcels already in the
+        queue are left out, because this outage isn't what stranded them."""
+        truck, w = self.truck(sid, truck_id), self.world(sid)
+        if not any(o.outage_id == outage_id and o.truck_id == truck_id for o in w.outages):
+            raise NotFound(f"no outage {outage_id} in force for {truck_id}")
+        st, before = self.static(sid), self.risk_inputs(sid)[0]
+        rows = self.affected(sid, grace_h).get(outage_id, [])
+        decided = self.decisions(sid)
+        free, stopped = self.free_capacity(sid), []
+        for r in rows:
+            if r["flagged"]:
+                continue
+            ship, lost = st.ships[r["shipment_id"]], before.by_id[r["leg_id"]]
+            start, legs = max(w.view.now, ship.created_h), ship.planned_legs.split(";")
+            if r["booked_by"] == "RECOVERY":
+                option = decided[r["shipment_id"]]["option"]
+                start, legs = option["ready_h"], option["legs"]
+                _give_back(free, option)
+            i = legs.index(r["leg_id"])
+            if r["on_board"] and lost.dep <= w.view.now:  # it stops on the road
+                off = w.stopped[r["leg_id"]].from_h
+                start = off + (off - lost.dep)
+            elif i and legs[i - 1] in before.by_id:
+                start = before.by_id[legs[i - 1]].arr
+            stopped.append(Stopped(r["shipment_id"], r["from_hub"], start, tuple(legs[i:])))
+
+        key = (sid, outage_id, w.outages, tuple(stopped), hash(frozenset(free.items())))
+        with self._lock:
+            if key in self._costs:
+                self._costs.move_to_end(key)
+                return self._costs[key]
+        moves, proven = reroute(w.view, stopped, free, before, w.tight, w.network, self.risk_inputs(sid)[1])
+        km, rate = hire((before.by_id[l] for l, o in w.stopped.items() if o.outage_id == outage_id),
+                        (l for p in stopped for l in p.legs), truck.vehicle_type)
+        modes = [m.option.mode for m in moves]
+        out = {"outage_id": outage_id, "parcels": len(moves), "in_queue": len(rows) - len(moves),
+               "money_inr": round(sum(m.option.cost_inr for m in moves)),
+               "late_h": round(sum(m.late_h for m in moves), 1),
+               "late_value_inr": round(sum(m.late_value_inr for m in moves)),
+               "on_other_trucks": modes.count(MODE_PIGGYBACK) + modes.count(MODE_LOCAL),
+               "sent_specially": modes.count(MODE_DEDICATED), "waiting": modes.count(MODE_NONE),
+               "proven_cheapest": proven,
+               "hire": {"km": round(km), "inr_per_km": rate, "money_inr": round(km * rate)}}
+        with self._lock:
+            self._costs[key] = out
+            while len(self._costs) > MAX_COSTS:
+                self._costs.popitem(last=False)
         return out
 
     def take_off_road(self, sid: str, truck_id: str, from_h: float, until_h: float, reason: str,
@@ -453,6 +504,13 @@ class ScenarioStore:
     def truth(self, sid: str) -> tuple[list[TruthRecord], dict[str, float]]:
         self.check(sid)
         return self.repo.truth(self.base(sid))
+
+
+def _give_back(free: dict[str, tuple[float, float]], option: dict) -> None:
+    """Add an accepted recovery's space back to what is free."""
+    for leg in option["capacity_legs"]:
+        kg, m3 = free[leg]
+        free[leg] = (kg + option["weight_kg"], m3 + option["volume_m3"])
 
 
 def _with_id(p: dict) -> dict:

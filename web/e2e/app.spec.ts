@@ -17,6 +17,8 @@ test.describe("queue", () => {
     const before = Number((await decided.textContent())!.replace(/\D/g, ""))
     const id = await currentShipment(page)
 
+    // The key does nothing until the options have loaded.
+    await expect(page.getByRole("button", { name: /Accept recommendation/ })).toBeEnabled()
     await page.keyboard.press("a")
     await expect(page.getByText(`${id}:`, { exact: false }).first()).toBeVisible() // toast
     await expect(decided).toHaveText(new RegExp(`Decided ${before + 1}`))

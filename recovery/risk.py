@@ -76,9 +76,9 @@ class DelayModel:
         return 1.0 - bisect.bisect_right(self.delays, x) / len(self.delays)
 
     def expected_excess(self, x: float) -> float:
-        """E[max(0, delay - x)]."""
+        """E[max(0, delay - x)]. With no model trucks run to time, so only x < 0 (already late) counts."""
         if not self.delays:
-            return 0.0
+            return max(0.0, -x)
         return sum(d - x for d in self.delays if d > x) / len(self.delays)
 
 

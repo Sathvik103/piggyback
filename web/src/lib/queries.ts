@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, type Action } from "@/lib/api"
 import { mine } from "@/lib/mine"
@@ -14,6 +14,7 @@ export const keys = {
   hub: (sid: string, hub: string, grace: number) => ["hub", sid, hub, grace] as const,
   trucks: (sid: string, grace: number) => ["trucks", sid, grace] as const,
   truck: (sid: string, id: string, grace: number) => ["truck", sid, id, grace] as const,
+  outageCost: (sid: string, id: string, grace: number, outageId: number, asOf: number) => ["outage-cost", sid, id, grace, outageId, asOf] as const,
   plans: (sid: string) => ["plans", sid] as const,
   plan: (sid: string, planId: string) => ["plan", sid, planId] as const,
   decisions: (sid: string, history: boolean) => ["decisions", sid, history] as const,
@@ -87,6 +88,12 @@ export const useTrucks = (sid: string | null, grace: number) =>
 
 export const useTruck = (sid: string | null, id: string | null, grace: number) =>
   useQuery({ queryKey: keys.truck(sid ?? "", id ?? "", grace), queryFn: () => api.truck(sid!, id!, grace), enabled: on(sid) && Boolean(id) })
+
+/** `asOf`: when the truck was last fetched. Asked again each time that changes, and so never for
+ *  an outage that has just ended. */
+export const useOutageCost = (sid: string | null, id: string, grace: number, outageId: number, asOf: number) =>
+  useQuery({ queryKey: keys.outageCost(sid ?? "", id, grace, outageId, asOf), queryFn: () => api.outageCost(sid!, id, grace, outageId),
+    enabled: on(sid), staleTime: Infinity, placeholderData: keepPreviousData })
 
 /** Anything that depends on decisions in force or on free capacity. */
 export function invalidateOperational(qc: ReturnType<typeof useQueryClient>, sid: string) {
